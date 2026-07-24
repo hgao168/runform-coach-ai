@@ -9,6 +9,7 @@ import com.runformcoach.runformcoachai.AppViewModel
 import com.runformcoach.runformcoachai.Metric
 import com.runformcoach.runformcoachai.RunFormApi
 import com.runformcoach.runformcoachai.TesterProfile
+import com.runformcoach.runformcoachai.auth.TokenManager
 import com.runformcoach.runformcoachai.data.AnalysisDao
 import com.runformcoach.runformcoachai.data.AnalysisHistoryEntity
 import com.runformcoach.runformcoachai.data.PlanDao
@@ -49,6 +50,7 @@ class AppViewModelTest {
         every { contentResolver.openInputStream(any()) } returns java.io.ByteArrayInputStream("mock-video".toByteArray())
     }
     private val api: RunFormApi = mockk()
+    private val tokenManager: TokenManager = mockk(relaxed = true)
     private val database: RunFormDatabase = mockk()
     private val analysisDao: AnalysisDao = mockk()
     private val profileDao: ProfileDao = mockk()
@@ -64,7 +66,7 @@ class AppViewModelTest {
         coEvery { analysisDao.observeAll() } returns emptyFlow()
         coEvery { analysisDao.countByUser() } returns 0
 
-        viewModel = AppViewModel(appContext, api, database, analysisDao, profileDao, planDao)
+        viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
     }
 
     @AfterEach
@@ -101,7 +103,8 @@ class AppViewModelTest {
             summary = "Good form",
             confidence = 0.85,
             metrics = listOf(Metric("Cadence", 0.8, "good", "Steady rhythm")),
-            issues = emptyList()
+            issues = emptyList(),
+            videoQualityScore = null
         )
 
         coEvery { api.analyzeVideo(any(), any()) } returns mockResponse
@@ -144,7 +147,7 @@ class AppViewModelTest {
         val uri: Uri = mockk(relaxed = true)
         viewModel.selectedVideoUri = uri
         viewModel.analysisState = AnalysisState.Success(
-            AnalysisResponse("ok", 0.5, emptyList(), emptyList())
+            AnalysisResponse("ok", 0.5, emptyList(), emptyList(), null)
         )
 
         viewModel.resetAnalysis()
@@ -178,7 +181,7 @@ class AppViewModelTest {
         coEvery { profileDao.getByUser() } returns null
 
         // Re-create ViewModel so init picks up the flow
-        viewModel = AppViewModel(appContext, api, database, analysisDao, profileDao, planDao)
+        viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
         advanceUntilIdle()
 
         assertEquals(1, viewModel.history.size)
@@ -231,7 +234,7 @@ class AppViewModelTest {
         coEvery { profileDao.getByUser() } returns entity
         coEvery { analysisDao.observeAll() } returns emptyFlow()
 
-        viewModel = AppViewModel(appContext, api, database, analysisDao, profileDao, planDao)
+        viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
         advanceUntilIdle()
 
         assertEquals("Jane", viewModel.profile.firstName)
@@ -243,7 +246,7 @@ class AppViewModelTest {
         coEvery { profileDao.getByUser() } returns null
         coEvery { analysisDao.observeAll() } returns emptyFlow()
 
-        viewModel = AppViewModel(appContext, api, database, analysisDao, profileDao, planDao)
+        viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
         advanceUntilIdle()
 
         // Default TesterProfile values

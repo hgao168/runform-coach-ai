@@ -219,7 +219,8 @@ class AnalysisDaoTest {
             summary = "Test summary",
             confidence = 0.92,
             metrics = listOf(Metric("Cadence", 0.85, "good", "Steady")),
-            issues = emptyList()
+            issues = emptyList(),
+            videoQualityScore = null
         )
         val entity = AnalysisHistoryEntity(
             id = 1,
@@ -254,7 +255,8 @@ class AnalysisDaoTest {
             summary = "test",
             confidence = confidence,
             metrics = emptyList(),
-            issues = emptyList()
+            issues = emptyList(),
+            videoQualityScore = null
         )
         return AnalysisHistoryEntity(
             id = id,

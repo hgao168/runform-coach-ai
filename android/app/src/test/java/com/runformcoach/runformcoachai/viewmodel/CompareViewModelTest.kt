@@ -146,7 +146,7 @@ class CompareViewModelTest {
         advanceUntilIdle()
 
         val athlete = AthleteListItem("1", "Test Athlete", "Marathon", "KEN", "", "")
-        val analysis = AnalysisResponse("summary", 0.8, emptyList(), emptyList())
+        val analysis = AnalysisResponse("summary", 0.8, emptyList(), emptyList(), null)
 
         viewModel.compareWithAthlete(athlete, analysis)
 
@@ -171,7 +171,7 @@ class CompareViewModelTest {
         advanceUntilIdle()
 
         val athlete = AthleteListItem("1", "Test", "5K", "USA", "", "")
-        val analysis = AnalysisResponse("ok", 0.7, emptyList(), emptyList())
+        val analysis = AnalysisResponse("ok", 0.7, emptyList(), emptyList(), null)
 
         viewModel.compareWithAthlete(athlete, analysis)
         advanceUntilIdle()
@@ -191,7 +191,7 @@ class CompareViewModelTest {
 
         // Set a fake Success state
         val athlete = AthleteListItem("1", "Test", "5K", "USA", "", "")
-        val analysis = AnalysisResponse("ok", 0.7, emptyList(), emptyList())
+        val analysis = AnalysisResponse("ok", 0.7, emptyList(), emptyList(), null)
         coEvery { api.compareWithAthlete(any<CompareRequest>()) } returns CompareResponse(
             athlete = com.runformcoach.runformcoachai.AthleteProfile("1", "", "", "", "", "", ""),
             comparisons = emptyList(),
