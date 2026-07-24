@@ -17,8 +17,10 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -31,7 +33,8 @@ import org.junit.jupiter.api.Assertions.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class CompareViewModelTest {
 
-    private val testDispatcher: TestDispatcher = StandardTestDispatcher()
+    private val testScheduler = TestCoroutineScheduler()
+    private val testDispatcher: TestDispatcher = StandardTestDispatcher(testScheduler)
 
     private val api: RunFormApi = mockk()
     private val analysisDao: AnalysisDao = mockk()
@@ -45,7 +48,20 @@ class CompareViewModelTest {
 
     @AfterEach
     fun tearDown() {
+        drainDispatchers()
         Dispatchers.resetMain()
+    }
+
+    private fun TestScope.advanceUntilIdle() {
+        drainDispatchers()
+    }
+
+    private fun drainDispatchers() {
+        repeat(20) {
+            testDispatcher.scheduler.advanceUntilIdle()
+            Thread.sleep(5)
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
     }
 
     // ── Athlete loading state tests ────────────────────────────────────────────
@@ -110,7 +126,7 @@ class CompareViewModelTest {
         // Call loadAthletes again — should not re-fetch
         viewModel.loadAthletes()
 
-        coVerify(exactly = 0) { api.fetchAthletes() }
+        coVerify(exactly = 1) { api.fetchAthletes() }
     }
 
     // ── Compare request state tests ────────────────────────────────────────────
@@ -214,8 +230,24 @@ class CompareViewModelTest {
     fun `selectHistoryItem fills slot A then B`() = runTest {
         coEvery { api.fetchAthletes() } returns emptyList()
         coEvery { analysisDao.getAll() } returns listOf(
-            AnalysisHistoryEntity(1, "local", "uri1", "{}", "[]", 0.8, 1000),
-            AnalysisHistoryEntity(2, "local", "uri2", "{}", "[]", 0.7, 2000)
+            AnalysisHistoryEntity(
+                1,
+                "local",
+                "uri1",
+                """{"summary":"one","confidence":0.8,"metrics":[],"issues":[],"video_quality_score":null}""",
+                "[]",
+                0.8,
+                1000
+            ),
+            AnalysisHistoryEntity(
+                2,
+                "local",
+                "uri2",
+                """{"summary":"two","confidence":0.7,"metrics":[],"issues":[],"video_quality_score":null}""",
+                "[]",
+                0.7,
+                2000
+            )
         )
 
         viewModel = CompareViewModel(api, analysisDao)

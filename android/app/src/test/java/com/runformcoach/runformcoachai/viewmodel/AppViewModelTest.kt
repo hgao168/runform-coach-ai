@@ -28,8 +28,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -42,7 +44,8 @@ import org.junit.jupiter.api.Assertions.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
 
-    private val testDispatcher: TestDispatcher = StandardTestDispatcher()
+    private val testScheduler = TestCoroutineScheduler()
+    private val testDispatcher: TestDispatcher = StandardTestDispatcher(testScheduler)
 
     // Mocks
     private val appContext: Context = mockk(relaxed = true) {
@@ -65,13 +68,27 @@ class AppViewModelTest {
         coEvery { profileDao.getByUser() } returns null
         coEvery { analysisDao.observeAll() } returns emptyFlow()
         coEvery { analysisDao.countByUser() } returns 0
+        every { planDao.observeAll() } returns emptyFlow()
 
         viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
     }
 
     @AfterEach
     fun tearDown() {
+        drainDispatchers()
         Dispatchers.resetMain()
+    }
+
+    private fun TestScope.advanceUntilIdle() {
+        drainDispatchers()
+    }
+
+    private fun drainDispatchers() {
+        repeat(20) {
+            testDispatcher.scheduler.advanceUntilIdle()
+            Thread.sleep(5)
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
     }
 
     // ── Analysis state machine tests ───────────────────────────────────────────
