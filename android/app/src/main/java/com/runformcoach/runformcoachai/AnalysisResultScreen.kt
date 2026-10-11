@@ -56,6 +56,8 @@ import com.google.android.gms.ads.AdView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 @Composable
@@ -67,6 +69,7 @@ fun AnalysisResultScreen(
 ) {
     val context = LocalContext.current
     val isChinese = Locale.getDefault().language == "zh"
+    val countryCode = Locale.getDefault().country
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -199,7 +202,7 @@ fun AnalysisResultScreen(
         if (result.issues.isNotEmpty()) {
             SectionTitle(stringResource(R.string.strength_focus_title))
             result.issues.forEach { issue ->
-                IssueCard(issue = issue, isChinese = isChinese, context = context)
+                IssueCard(issue = issue, countryCode = countryCode, context = context)
             }
         }
 
@@ -475,7 +478,7 @@ internal fun StatusBadge(status: String) {
 }
 
 @Composable
-private fun IssueCard(issue: Issue, isChinese: Boolean, context: android.content.Context) {
+private fun IssueCard(issue: Issue, countryCode: String, context: android.content.Context) {
     val severityColor = when (issue.severity.lowercase()) {
         "high", "critical" -> AppColors.Red
         "medium" -> AppColors.Orange
@@ -494,7 +497,7 @@ private fun IssueCard(issue: Issue, isChinese: Boolean, context: android.content
             if (issue.recommendedExercises.isNotEmpty()) {
                 SectionTitle(stringResource(R.string.exercises))
                 issue.recommendedExercises.forEach { ex ->
-                    ExerciseCard(exercise = ex, isChinese = isChinese, context = context)
+                    ExerciseCard(exercise = ex, countryCode = countryCode, context = context)
                 }
             }
         }
@@ -502,12 +505,8 @@ private fun IssueCard(issue: Issue, isChinese: Boolean, context: android.content
 }
 
 @Composable
-private fun ExerciseCard(exercise: Exercise, isChinese: Boolean, context: android.content.Context) {
-    val url = if (isChinese) {
-        "https://search.bilibili.com/all?keyword=${Uri.encode(exercise.name + " 跑步训练")}"
-    } else {
-        "https://www.youtube.com/results?search_query=${Uri.encode(exercise.name + " running exercise")}"
-    }
+private fun ExerciseCard(exercise: Exercise, countryCode: String, context: android.content.Context) {
+    val url = strengthFocusVideoUrl(exercise.name, countryCode)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -525,6 +524,21 @@ private fun ExerciseCard(exercise: Exercise, isChinese: Boolean, context: androi
         }
         Icon(imageVector = Icons.Default.OpenInNew, contentDescription = "Watch", tint = AppColors.Cyan, modifier = Modifier.padding(start = 8.dp).size(16.dp))
     }
+}
+
+/**
+ * Chooses the privacy-conscious exercise video destination from the device's
+ * configured country. This deliberately avoids requesting precise location.
+ */
+internal fun strengthFocusVideoUrl(exerciseName: String, countryCode: String): String {
+    if (countryCode.equals("CN", ignoreCase = true)) {
+        return "https://www.movenova.ai/en/exercises"
+    }
+    val query = URLEncoder.encode(
+        "$exerciseName running exercise form",
+        StandardCharsets.UTF_8.name()
+    )
+    return "https://www.youtube.com/results?search_query=$query"
 }
 
 private fun qualityBarColor(score: Double): Color = when {
