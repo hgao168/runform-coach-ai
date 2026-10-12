@@ -189,16 +189,6 @@ fun AnalysisResultScreen(
             }
         }
 
-        // ── Movement Metrics ──────────────────────────────────────────────────
-        if (result.metrics.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.movement_metrics_title))
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    result.metrics.forEach { metric -> MetricRow(metric) }
-                }
-            }
-        }
-
         // ── Strength Focus ────────────────────────────────────────────────────
         if (result.issues.isNotEmpty()) {
             Column(
@@ -215,6 +205,16 @@ fun AnalysisResultScreen(
                 )
                 result.issues.forEachIndexed { issueIndex, issue ->
                     IssueCard(issue, issueIndex, countryCode, context)
+                }
+            }
+        }
+
+        // ── Movement Metrics ──────────────────────────────────────────────────
+        if (result.metrics.isNotEmpty()) {
+            SectionTitle(stringResource(R.string.movement_metrics_title))
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    result.metrics.forEach { metric -> MetricRow(metric) }
                 }
             }
         }

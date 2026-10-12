@@ -6,6 +6,8 @@ import com.google.gson.Gson
 import com.runformcoach.runformcoachai.AnalysisResponse
 import com.runformcoach.runformcoachai.AnalysisState
 import com.runformcoach.runformcoachai.AppViewModel
+import com.runformcoach.runformcoachai.Exercise
+import com.runformcoach.runformcoachai.Issue
 import com.runformcoach.runformcoachai.Metric
 import com.runformcoach.runformcoachai.RunFormApi
 import com.runformcoach.runformcoachai.TesterProfile
@@ -135,6 +137,37 @@ class AppViewModelTest {
         assertTrue(state is AnalysisState.Success)
         assertEquals(0.85, (state as AnalysisState.Success).result.confidence, 0.001)
         assertEquals("Good form", state.result.summary)
+    }
+
+    @Test
+    fun `analyzeVideo keeps strength focus issues in state and persisted history`() = runTest {
+        viewModel.selectedVideoUri = mockk(relaxed = true)
+        val exercise = Exercise("Box Jumps", "Plyometrics", 3, "10", 2, "Reduce vertical bounce")
+        val issue = Issue("Vertical Oscillation", "High", "Too much upward movement", listOf(exercise))
+        val response = AnalysisResponse(
+            summary = "Reduce bounce",
+            confidence = 0.72,
+            metrics = List(12) { Metric("Metric $it", 0.6, "Needs work", "Detail") },
+            issues = listOf(issue),
+            videoQualityScore = 0.9,
+        )
+        coEvery { api.analyzeVideo(any(), any()) } returns response
+        coEvery { analysisDao.insert(any()) } returns 1L
+
+        viewModel.analyzeVideo()
+        advanceUntilIdle()
+
+        val result = (viewModel.analysisState as AnalysisState.Success).result
+        assertEquals("Vertical Oscillation", result.issues.single().title)
+        assertEquals("Box Jumps", result.issues.single().recommendedExercises.single().name)
+        coVerify {
+            analysisDao.insert(
+                match { entity ->
+                    Gson().fromJson(entity.analysisJson, AnalysisResponse::class.java)
+                        .issues.single().recommendedExercises.single().reason == "Reduce vertical bounce"
+                },
+            )
+        }
     }
 
     @Test
