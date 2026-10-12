@@ -25,9 +25,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,12 +64,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+@OptIn(ExperimentalComposeUiApi::class)
 fun AppRoot(vm: AppViewModel = hiltViewModel()) {
     // ── Auth gate: show auth screens if not authenticated ──
     if (!vm.isAuthenticated) {
         var currentAuthScreen by remember { mutableStateOf(AuthScreen.LOGIN) }
 
-        AppBackground {
+        AppBackground(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
             when (currentAuthScreen) {
                 AuthScreen.LOGIN -> {
                     LoginScreen(
@@ -95,7 +99,7 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
 
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    AppBackground {
+    AppBackground(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
         Scaffold(
             containerColor = Color.Transparent,
             bottomBar = {

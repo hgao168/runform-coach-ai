@@ -54,6 +54,8 @@
     <string name="overall_score">Algemene Score</string>
     <string name="movement_metrics_title">Bewegingsmetrieken</string>
     <string name="strength_focus_title">Krachttraining</string>
+    <string name="watch_video">Bekijk video</string>
+    <string name="exercise_prescription">%1$s • %2$d sets • %3$s • %4$dx/week</string>
     <string name="video_quality">Videokwaliteit</string>
     <string name="exercises">Oefeningen</string>
     <string name="analyze_new_video">Nieuwe video analyseren</string>

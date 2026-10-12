@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -200,9 +201,21 @@ fun AnalysisResultScreen(
 
         // ── Strength Focus ────────────────────────────────────────────────────
         if (result.issues.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.strength_focus_title))
-            result.issues.forEach { issue ->
-                IssueCard(issue = issue, countryCode = countryCode, context = context)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("strength_focus_section"),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.strength_focus_title),
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                result.issues.forEachIndexed { issueIndex, issue ->
+                    IssueCard(issue, issueIndex, countryCode, context)
+                }
             }
         }
 
@@ -478,26 +491,46 @@ internal fun StatusBadge(status: String) {
 }
 
 @Composable
-private fun IssueCard(issue: Issue, countryCode: String, context: android.content.Context) {
-    val severityColor = when (issue.severity.lowercase()) {
-        "high", "critical" -> AppColors.Red
-        "medium" -> AppColors.Orange
-        else -> AppColors.Cyan
-    }
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun IssueCard(
+    issue: Issue,
+    issueIndex: Int,
+    countryCode: String,
+    context: android.content.Context,
+) {
+    val severityColor =
+        when (issue.severity.lowercase()) {
+            "high", "critical" -> AppColors.Red
+            "medium" -> AppColors.Orange
+            else -> AppColors.Cyan
+        }
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("strength_focus_issue_$issueIndex"),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(issue.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(
+                    issue.title,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
                 Spacer(Modifier.width(8.dp))
-                Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(severityColor.copy(alpha = 0.2f)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                    Text(issue.severity, color = severityColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(severityColor.copy(alpha = 0.2f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(issue.severity, color = severityColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Text(issue.explanation, color = AppColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(issue.explanation, color = AppColors.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp)
             if (issue.recommendedExercises.isNotEmpty()) {
-                SectionTitle(stringResource(R.string.exercises))
-                issue.recommendedExercises.forEach { ex ->
-                    ExerciseCard(exercise = ex, countryCode = countryCode, context = context)
+                issue.recommendedExercises.forEachIndexed { exerciseIndex, exercise ->
+                    ExerciseCard(exercise, issueIndex, exerciseIndex, countryCode, context)
                 }
             }
         }
@@ -505,24 +538,70 @@ private fun IssueCard(issue: Issue, countryCode: String, context: android.conten
 }
 
 @Composable
-private fun ExerciseCard(exercise: Exercise, countryCode: String, context: android.content.Context) {
+private fun ExerciseCard(
+    exercise: Exercise,
+    issueIndex: Int,
+    exerciseIndex: Int,
+    countryCode: String,
+    context: android.content.Context,
+) {
     val url = strengthFocusVideoUrl(exercise.name, countryCode)
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AppColors.Navy)
-            .border(0.5.dp, AppColors.Border, RoundedCornerShape(10.dp))
-            .clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .clip(RoundedCornerShape(14.dp))
+            .background(AppColors.DarkCard)
+            .border(0.5.dp, AppColors.Border, RoundedCornerShape(14.dp))
+            .testTag("strength_focus_exercise_${issueIndex}_$exerciseIndex")
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(exercise.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("${exercise.sets} sets × ${exercise.reps} — ${exercise.frequencyPerWeek}x/week", color = AppColors.TextMuted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                exercise.name,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    .testTag("strength_focus_video_${issueIndex}_$exerciseIndex")
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    Icons.Default.PlayCircle,
+                    contentDescription = null,
+                    tint = AppColors.Mint,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    stringResource(R.string.watch_video),
+                    color = AppColors.Mint,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
-        Icon(imageVector = Icons.Default.OpenInNew, contentDescription = "Watch", tint = AppColors.Cyan, modifier = Modifier.padding(start = 8.dp).size(16.dp))
+        Text(
+            stringResource(
+                R.string.exercise_prescription,
+                exercise.category,
+                exercise.sets,
+                exercise.reps,
+                exercise.frequencyPerWeek,
+            ),
+            color = AppColors.TextMuted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+        )
+        if (exercise.reason.isNotBlank()) {
+            Text(exercise.reason, color = AppColors.TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+        }
     }
 }
 
