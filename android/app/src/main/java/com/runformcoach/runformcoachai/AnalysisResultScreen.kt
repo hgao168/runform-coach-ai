@@ -271,7 +271,7 @@ private fun FeedbackSection(
                 )
                 if (isSubmitted) {
                     Text(
-                        "✓ Submitted",
+                        stringResource(R.string.feedback_submitted),
                         color = AppColors.Mint,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -322,14 +322,18 @@ private fun FeedbackSection(
             when (val state = submissionState) {
                 is FeedbackSubmissionState.Submitting -> {
                     Text(
-                        "Submitting…",
+                        stringResource(R.string.feedback_submitting),
                         color = AppColors.Cyan,
                         fontSize = 12.sp
                     )
                 }
                 is FeedbackSubmissionState.Submitted -> {
                     Text(
-                        if (state.offlineSaved) "Saved offline — will sync later" else "Feedback received. Thank you!",
+                        if (state.offlineSaved) {
+                            stringResource(R.string.feedback_saved_offline)
+                        } else {
+                            stringResource(R.string.feedback_thank_you)
+                        },
                         color = AppColors.Mint,
                         fontSize = 12.sp
                     )

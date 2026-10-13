@@ -60,7 +60,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val DAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+private data class PlanDay(val key: String, val labelRes: Int)
+
+private val DAYS = listOf(
+    PlanDay("Mon", R.string.day_mon),
+    PlanDay("Tue", R.string.day_tue),
+    PlanDay("Wed", R.string.day_wed),
+    PlanDay("Thu", R.string.day_thu),
+    PlanDay("Fri", R.string.day_fri),
+    PlanDay("Sat", R.string.day_sat),
+    PlanDay("Sun", R.string.day_sun),
+)
 
 @Composable
 fun PlanScreen(vm: AppViewModel) {
@@ -298,16 +308,16 @@ private fun WeeklyPlanContent(
                         ) {
                             DAYS.forEach { day ->
                                 FilterChip(
-                                    selected = day in selectedDays,
+                                    selected = day.key in selectedDays,
                                     onClick = {
                                         onDaysChange(
-                                            if (day in selectedDays)
-                                                selectedDays - day
+                                            if (day.key in selectedDays)
+                                                selectedDays - day.key
                                             else
-                                                selectedDays + day
+                                                selectedDays + day.key
                                         )
                                     },
-                                    label = { Text(day, fontSize = 11.sp) },
+                                    label = { Text(stringResource(day.labelRes), fontSize = 11.sp) },
                                     modifier = Modifier.weight(1f),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = AppColors.Mint.copy(alpha = 0.25f),
@@ -317,7 +327,7 @@ private fun WeeklyPlanContent(
                                     ),
                                     border = FilterChipDefaults.filterChipBorder(
                                         enabled = true,
-                                        selected = day in selectedDays,
+                                        selected = day.key in selectedDays,
                                         selectedBorderColor = AppColors.Mint.copy(alpha = 0.6f),
                                         borderColor = AppColors.Border
                                     )
@@ -362,7 +372,7 @@ private fun WeeklyPlanContent(
                     vm.generatePlan(
                         weeklyKm = weeklyKm,
                         target = selectedTarget,
-                        selectedDays = selectedDays.sortedBy { DAYS.indexOf(it) },
+                        selectedDays = selectedDays.sortedBy { selected -> DAYS.indexOfFirst { it.key == selected } },
                         injuryFlag = injuryFlag,
                         language = language
                     )

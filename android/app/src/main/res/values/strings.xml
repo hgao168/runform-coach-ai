@@ -221,6 +221,14 @@
     <string name="logout_title">Log out?</string>
     <string name="logout_confirm">Are you sure you want to log out?</string>
     <string name="confirm">Confirm</string>
+    <string name="expand">Expand</string>
+    <string name="collapse">Collapse</string>
+    <string name="intensity">Intensity</string>
+    <string name="profile_km_value">%1$d km</string>
+    <string name="profile_days_value">%1$d days</string>
+    <string name="profile_hours_value">%1$d h</string>
+    <string name="profile_cm_value">%1$d cm</string>
+    <string name="profile_kg_value">%1$d kg</string>
     <string name="login">Log in</string>
     <string name="logging_in">Logging in…</string>
     <string name="email">Email</string>

@@ -848,7 +848,7 @@ private fun EditWorkoutDialog(
 
                 // ── Intensity dropdown ─────────────────────────────────────
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Intensity", color = AppColors.TextSecondary, fontSize = 12.sp)
+                    Text(stringResource(R.string.intensity), color = AppColors.TextSecondary, fontSize = 12.sp)
                     Box {
                         Row(
                             modifier = Modifier

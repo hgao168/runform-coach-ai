@@ -192,7 +192,7 @@ fun ProfileScreen(vm: AppViewModel) {
                     SliderRow(
                         label = stringResource(R.string.weekly_mileage),
                         value = weeklyKm,
-                        displayValue = "${weeklyKm.roundToInt()} km",
+                        displayValue = stringResource(R.string.profile_km_value, weeklyKm.roundToInt()),
                         range = 0f..120f,
                         onValueChange = { weeklyKm = it },
                         sliderColors = sliderColors
@@ -201,7 +201,7 @@ fun ProfileScreen(vm: AppViewModel) {
                     SliderRow(
                         label = stringResource(R.string.running_days_week),
                         value = runningDays,
-                        displayValue = "${runningDays.roundToInt()} days",
+                        displayValue = stringResource(R.string.profile_days_value, runningDays.roundToInt()),
                         range = 1f..7f,
                         steps = 5,
                         onValueChange = { runningDays = it },
@@ -211,7 +211,7 @@ fun ProfileScreen(vm: AppViewModel) {
                     SliderRow(
                         label = stringResource(R.string.weekly_exercise_hours),
                         value = exerciseHours,
-                        displayValue = "${exerciseHours.roundToInt()} h",
+                        displayValue = stringResource(R.string.profile_hours_value, exerciseHours.roundToInt()),
                         range = 0f..20f,
                         onValueChange = { exerciseHours = it },
                         sliderColors = sliderColors
@@ -229,7 +229,7 @@ fun ProfileScreen(vm: AppViewModel) {
                     SliderRow(
                         label = stringResource(R.string.height),
                         value = heightCm,
-                        displayValue = "${heightCm.roundToInt()} cm",
+                        displayValue = stringResource(R.string.profile_cm_value, heightCm.roundToInt()),
                         range = 140f..220f,
                         onValueChange = { heightCm = it },
                         sliderColors = sliderColors
@@ -238,7 +238,7 @@ fun ProfileScreen(vm: AppViewModel) {
                     SliderRow(
                         label = stringResource(R.string.weight),
                         value = weightKg,
-                        displayValue = "${weightKg.roundToInt()} kg",
+                        displayValue = stringResource(R.string.profile_kg_value, weightKg.roundToInt()),
                         range = 35f..160f,
                         onValueChange = { weightKg = it },
                         sliderColors = sliderColors

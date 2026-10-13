@@ -226,6 +226,14 @@
     <string name="logout_title">退出登录？</string>
     <string name="logout_confirm">确定要退出登录吗？</string>
     <string name="confirm">确定</string>
+    <string name="expand">展开</string>
+    <string name="collapse">收起</string>
+    <string name="intensity">强度</string>
+    <string name="profile_km_value">%1$d 公里</string>
+    <string name="profile_days_value">%1$d 天</string>
+    <string name="profile_hours_value">%1$d 小时</string>
+    <string name="profile_cm_value">%1$d 厘米</string>
+    <string name="profile_kg_value">%1$d 公斤</string>
     <string name="login">登录</string>
     <string name="logging_in">登录中…</string>
     <string name="email">邮箱</string>

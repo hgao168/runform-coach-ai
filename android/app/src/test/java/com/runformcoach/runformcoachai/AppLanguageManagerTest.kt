@@ -10,12 +10,14 @@ import org.junit.jupiter.api.Test
 
 class AppLanguageManagerTest {
     private val editor = mockk<SharedPreferences.Editor>(relaxed = true)
-    private val preferences = mockk<SharedPreferences> {
-        every { edit() } returns editor
-    }
-    private val context = mockk<Context> {
-        every { getSharedPreferences("app_language_preferences", Context.MODE_PRIVATE) } returns preferences
-    }
+    private val preferences =
+        mockk<SharedPreferences> {
+            every { edit() } returns editor
+        }
+    private val context =
+        mockk<Context> {
+            every { getSharedPreferences("app_language_preferences", Context.MODE_PRIVATE) } returns preferences
+        }
 
     @Test
     fun `English selection is persisted and restored`() {

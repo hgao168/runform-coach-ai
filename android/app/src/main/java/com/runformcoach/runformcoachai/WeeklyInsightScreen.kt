@@ -264,7 +264,7 @@ private fun WeeklyInsightHeader(
             IconButton(onClick = { vm.loadTrends() }) {
                 Icon(
                     Icons.Default.Refresh,
-                    contentDescription = "Refresh",
+                    contentDescription = stringResource(R.string.refresh),
                     tint = AppColors.TextSecondary
                 )
             }
@@ -274,7 +274,7 @@ private fun WeeklyInsightHeader(
             }) {
                 Icon(
                     Icons.Default.Share,
-                    contentDescription = "Share",
+                    contentDescription = stringResource(R.string.share),
                     tint = AppColors.Mint
                 )
             }

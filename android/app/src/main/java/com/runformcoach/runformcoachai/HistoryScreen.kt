@@ -331,7 +331,7 @@ private fun TrendChartSection(
             )
             Icon(
                 imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = if (expanded) "Collapse" else "Expand",
+                contentDescription = stringResource(if (expanded) R.string.collapse else R.string.expand),
                 tint = AppColors.TextSecondary
             )
         }
@@ -448,10 +448,13 @@ private fun TrendTooltip(
     tooltip: TrendTooltipData,
     onDismiss: () -> Unit
 ) {
+    val cadenceLabel = stringResource(R.string.cadence)
+    val verticalOscillationLabel = stringResource(R.string.vertical_oscillation)
+    val groundContactTimeLabel = stringResource(R.string.ground_contact_time)
     val metricColor = when (tooltip.metricName) {
-        "Cadence" -> AppColors.Cyan
-        "Vertical Osc." -> AppColors.Mint
-        "GCT" -> AppColors.Orange
+        cadenceLabel -> AppColors.Cyan
+        verticalOscillationLabel -> AppColors.Mint
+        groundContactTimeLabel -> AppColors.Orange
         else -> Color.White
     }
 
@@ -492,6 +495,9 @@ private fun TrendCanvasChart(
     data: List<TrendPoint>,
     onTap: (TrendPoint, String, Double, Float, Float) -> Unit
 ) {
+    val cadenceLabel = stringResource(R.string.cadence)
+    val verticalOscillationLabel = stringResource(R.string.vertical_oscillation)
+    val groundContactTimeLabel = stringResource(R.string.ground_contact_time)
     // Collect non-null values for global range
     val allValues = data.flatMap { listOfNotNull(it.cadence, it.verticalOscillation, it.groundContactTime) }
     val globalMin = if (allValues.isNotEmpty()) allValues.min() else 0.0
@@ -531,21 +537,21 @@ private fun TrendCanvasChart(
                     val metrics = listOfNotNull(
                         point.cadence?.let {
                             Triple(
-                                "Cadence",
+                                cadenceLabel,
                                 it,
                                 paddingTop + chartHeight * (1 - ((it - adjustedMin) / adjustedRange)).toFloat()
                             )
                         },
                         point.verticalOscillation?.let {
                             Triple(
-                                "Vertical Osc.",
+                                verticalOscillationLabel,
                                 it,
                                 paddingTop + chartHeight * (1 - ((it - adjustedMin) / adjustedRange)).toFloat()
                             )
                         },
                         point.groundContactTime?.let {
                             Triple(
-                                "GCT",
+                                groundContactTimeLabel,
                                 it,
                                 paddingTop + chartHeight * (1 - ((it - adjustedMin) / adjustedRange)).toFloat()
                             )

@@ -51,10 +51,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import java.io.File
 
+private data class VideoMode(val key: String, val labelRes: Int, val descriptionRes: Int)
+
 private val videoModes = listOf(
-    Triple("side", "Side View", "Cadence, overstride, trunk lean"),
-    Triple("rear", "Rear View", "Hip stability, knee tracking"),
-    Triple("front", "Front View", "Knee valgus, hip symmetry")
+    VideoMode("side", R.string.mode_side, R.string.mode_side_desc),
+    VideoMode("rear", R.string.mode_rear, R.string.mode_rear_desc),
+    VideoMode("front", R.string.mode_front, R.string.mode_front_desc),
 )
 
 @Composable
@@ -119,11 +121,11 @@ fun AnalyzeScreen(vm: AppViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        videoModes.forEach { (key, label, _) ->
+                        videoModes.forEach { mode ->
                             FilterChip(
-                                selected = vm.selectedMode == key,
-                                onClick = { vm.selectedMode = key },
-                                label = { Text(label, fontSize = 12.sp) },
+                                selected = vm.selectedMode == mode.key,
+                                onClick = { vm.selectedMode = mode.key },
+                                label = { Text(stringResource(mode.labelRes), fontSize = 12.sp) },
                                 modifier = Modifier.weight(1f),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = AppColors.Mint.copy(alpha = 0.25f),
@@ -133,7 +135,7 @@ fun AnalyzeScreen(vm: AppViewModel) {
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
-                                    selected = vm.selectedMode == key,
+                                    selected = vm.selectedMode == mode.key,
                                     selectedBorderColor = AppColors.Mint.copy(alpha = 0.6f),
                                     borderColor = AppColors.Border
                                 )
@@ -141,9 +143,9 @@ fun AnalyzeScreen(vm: AppViewModel) {
                         }
                     }
                     // Mode description
-                    videoModes.find { it.first == vm.selectedMode }?.let { (_, _, desc) ->
+                    videoModes.find { it.key == vm.selectedMode }?.let { mode ->
                         Text(
-                            text = desc,
+                            text = stringResource(mode.descriptionRes),
                             color = AppColors.TextMuted,
                             fontSize = 12.sp
                         )
@@ -378,12 +380,12 @@ fun AnalyzeScreen(vm: AppViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle(stringResource(R.string.recording_tips))
                     val tips = listOf(
-                        "Film on a treadmill or flat, consistent surface",
-                        "Use good lighting — avoid backlighting",
-                        "Keep whole body in frame, 3-5 seconds minimum",
-                        "Side view gives the most analysis metrics"
+                        R.string.tip_treadmill,
+                        R.string.tip_lighting,
+                        R.string.tip_framing,
+                        R.string.tip_side_view,
                     )
-                    tips.forEach { tip ->
+                    tips.forEach { tipRes ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
@@ -391,7 +393,7 @@ fun AnalyzeScreen(vm: AppViewModel) {
                                     .background(AppColors.Mint, CircleShape)
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text(tip, color = AppColors.TextSecondary, fontSize = 13.sp)
+                            Text(stringResource(tipRes), color = AppColors.TextSecondary, fontSize = 13.sp)
                         }
                     }
                 }
