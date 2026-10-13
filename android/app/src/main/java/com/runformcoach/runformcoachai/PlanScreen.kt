@@ -74,8 +74,7 @@ fun PlanScreen(vm: AppViewModel) {
     var selectedDays by rememberSaveable { mutableStateOf(setOf<String>()) }
     var injuryFlag by rememberSaveable { mutableStateOf(profile.injuryNote.isNotBlank()) }
 
-    val locale = Locale.getDefault()
-    val language = if (locale.language == "zh") "zh" else "en"
+    val language = AppLanguageManager.effectiveLanguageCode(LocalContext.current)
 
     Column(modifier = Modifier.fillMaxSize()) {
         // ── Mode tabs ───────────────────────────────────────────────────────
@@ -233,8 +232,8 @@ private fun WeeklyPlanContent(
                     OutlinedTextField(
                         value = weeklyKmText,
                         onValueChange = { onWeeklyKmChange(it.filter { c -> c.isDigit() }) },
-                        label = { Text("Current weekly km", color = AppColors.TextSecondary) },
-                        suffix = { Text("km", color = AppColors.TextMuted) },
+                        label = { Text(stringResource(R.string.current_weekly_km), color = AppColors.TextSecondary) },
+                        suffix = { Text(stringResource(R.string.km_unit), color = AppColors.TextMuted) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -249,7 +248,7 @@ private fun WeeklyPlanContent(
 
                     // Goal dropdown
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Training Goal", color = AppColors.TextSecondary, fontSize = 13.sp)
+                        Text(stringResource(R.string.training_goal), color = AppColors.TextSecondary, fontSize = 13.sp)
                         Box {
                             Row(
                                 modifier = Modifier
@@ -290,8 +289,8 @@ private fun WeeklyPlanContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Available Days", color = AppColors.TextSecondary, fontSize = 13.sp)
-                            Text("${selectedDays.size} selected", color = AppColors.Mint, fontSize = 12.sp)
+                            Text(stringResource(R.string.available_days), color = AppColors.TextSecondary, fontSize = 13.sp)
+                            Text(stringResource(R.string.x_selected, selectedDays.size), color = AppColors.Mint, fontSize = 12.sp)
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -334,8 +333,8 @@ private fun WeeklyPlanContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Injury / Pain Flag", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text("Plan will be more conservative", color = AppColors.TextMuted, fontSize = 12.sp)
+                            Text(stringResource(R.string.injury_pain_flag), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.injury_pain_desc), color = AppColors.TextMuted, fontSize = 12.sp)
                         }
                         Switch(
                             checked = injuryFlag,
@@ -381,17 +380,17 @@ private fun WeeklyPlanContent(
                 if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
-                    Text("Building plan...", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.building_plan), fontWeight = FontWeight.Bold)
                 } else {
                     Icon(Icons.Default.DirectionsRun, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Generate Plan", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(stringResource(R.string.generate_plan), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             }
 
             if (selectedDays.isEmpty() && vm.planState is PlanState.Idle) {
                 Spacer(Modifier.height(4.dp))
-                Text("Select at least one available day", color = AppColors.Orange, fontSize = 12.sp)
+                Text(stringResource(R.string.select_at_least_one_day), color = AppColors.Orange, fontSize = 12.sp)
             }
         }
 
@@ -407,7 +406,7 @@ private fun WeeklyPlanContent(
                         .border(1.dp, AppColors.Red.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                         .padding(16.dp)
                 ) {
-                    Text("Error: $msg", color = AppColors.Red, fontSize = 14.sp)
+                    Text(stringResource(R.string.error_prefix, msg), color = AppColors.Red, fontSize = 14.sp)
                 }
             }
         }
@@ -425,8 +424,8 @@ private fun WeeklyPlanContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("Your Training Plan", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                Text("${plan.runningDays} run days · ${plan.plannedWeeklyKm.toInt()} km/week", color = AppColors.Mint, fontSize = 13.sp)
+                                Text(stringResource(R.string.your_training_plan), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.x_run_days_y_km_week, plan.runningDays, plan.plannedWeeklyKm.toInt()), color = AppColors.Mint, fontSize = 13.sp)
                             }
                             if (plan.connectedAnalysisUsed) {
                                 Box(
@@ -435,7 +434,7 @@ private fun WeeklyPlanContent(
                                         .background(AppColors.Violet.copy(alpha = 0.2f))
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
-                                    Text("AI-personalized", color = AppColors.Violet, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.ai_personalized), color = AppColors.Violet, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -452,7 +451,7 @@ private fun WeeklyPlanContent(
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SectionTitle("Coach Notes")
+                            SectionTitle(stringResource(R.string.coach_notes))
                             plan.notes.forEach { note ->
                                 Row(verticalAlignment = Alignment.Top) {
                                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = AppColors.Mint, modifier = Modifier.size(14.dp).padding(top = 2.dp))
@@ -474,7 +473,7 @@ private fun WeeklyPlanContent(
                         onClick = { vm.resetPlan() },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = AppColors.Card, contentColor = AppColors.TextSecondary)
-                    ) { Text("New Plan") }
+                    ) { Text(stringResource(R.string.new_plan)) }
                     // RF-1001: Share plan as image card
                     IconButton(onClick = {
                         Toast.makeText(context, context.getString(R.string.share_card_saving), Toast.LENGTH_SHORT).show()
@@ -544,14 +543,14 @@ private fun WorkoutCard(workout: PlannedWorkout) {
             Text(workout.details, color = AppColors.TextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 workout.distanceKm?.let {
-                    Text("${it}km", color = AppColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("$it ${stringResource(R.string.km_unit)}", color = AppColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 workout.durationMinutes?.let {
-                    Text("${it}min", color = AppColors.Violet, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("$it ${stringResource(R.string.min_unit)}", color = AppColors.Violet, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             workout.coachingFocus?.let {
-                Text("Focus: $it", color = AppColors.Mint, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.focus_prefix, it), color = AppColors.Mint, fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
             Text(workout.purpose, color = AppColors.TextMuted, fontSize = 11.sp, lineHeight = 15.sp)
         }

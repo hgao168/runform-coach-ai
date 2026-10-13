@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 
 /**
  * Forgot-password screen — email-based password reset.
@@ -72,6 +73,8 @@ fun ForgotPasswordScreen(
     val state = vm.forgotPasswordState
     val isLoading = state is ForgotPasswordState.Loading
     val isSuccess = state is ForgotPasswordState.Success
+    val enterEmailError = stringResource(R.string.enter_email)
+    val invalidEmailError = stringResource(R.string.enter_valid_email)
 
     // Reset to idle when navigating away from success
     LaunchedEffect(Unit) {
@@ -111,7 +114,7 @@ fun ForgotPasswordScreen(
                 letterSpacing = 2.sp
             )
             Text(
-                text = "智能跑步教练",
+                text = stringResource(R.string.app_tagline),
                 color = AppColors.TextSecondary,
                 fontSize = 16.sp
             )
@@ -136,11 +139,11 @@ fun ForgotPasswordScreen(
 
                         // ── Form state ───────────────────────────────────────
                         else -> {
-                            SectionTitle("忘记密码")
+                            SectionTitle(stringResource(R.string.forgot_password_title))
 
                             // Instructional text
                             Text(
-                                text = "请输入注册时使用的邮箱地址，我们将发送一封密码重置邮件。",
+                                text = stringResource(R.string.forgot_password_instruction),
                                 color = AppColors.TextSecondary,
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp
@@ -150,7 +153,7 @@ fun ForgotPasswordScreen(
                             OutlinedTextField(
                                 value = email,
                                 onValueChange = { email = it },
-                                label = { Text("邮箱") },
+                                label = { Text(stringResource(R.string.email)) },
                                 placeholder = { Text("you@example.com", color = AppColors.TextMuted) },
                                 singleLine = true,
                                 leadingIcon = {
@@ -188,10 +191,10 @@ fun ForgotPasswordScreen(
                                     val trimmedEmail = email.trim().lowercase()
                                     when {
                                         trimmedEmail.isEmpty() -> {
-                                            localError = "请输入邮箱地址"
+                                            localError = enterEmailError
                                         }
                                         !isValidEmail(trimmedEmail) -> {
-                                            localError = "请输入有效的邮箱地址"
+                                            localError = invalidEmailError
                                         }
                                         else -> {
                                             localError = null
@@ -216,9 +219,9 @@ fun ForgotPasswordScreen(
                                         strokeWidth = 2.dp
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    Text("发送中…", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Text(stringResource(R.string.sending), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 } else {
-                                    Text("发送重置邮件", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Text(stringResource(R.string.send_reset_email), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 }
                             }
                         }
@@ -245,7 +248,7 @@ fun ForgotPasswordScreen(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "返回登录",
+                            text = stringResource(R.string.back_to_login),
                             color = AppColors.Mint,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
@@ -278,14 +281,14 @@ private fun SuccessContent(
         // ── Success icon ────────────────────────────────────────────────────
         Icon(
             Icons.Default.CheckCircle,
-            contentDescription = "成功",
+            contentDescription = stringResource(R.string.success),
             tint = AppColors.Mint,
             modifier = Modifier.size(56.dp)
         )
 
         // ── Title ───────────────────────────────────────────────────────────
         Text(
-            text = "重置邮件已发送",
+            text = stringResource(R.string.reset_email_sent),
             color = Color.White,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold
@@ -293,7 +296,7 @@ private fun SuccessContent(
 
         // ── Guidance text ───────────────────────────────────────────────────
         Text(
-            text = "重置邮件已发送，请查收",
+            text = stringResource(R.string.check_reset_email),
             color = AppColors.Mint,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
@@ -302,7 +305,7 @@ private fun SuccessContent(
 
         // ── Detail ──────────────────────────────────────────────────────────
         Text(
-            text = "我们已将重置密码的链接发送至\n$email\n请检查收件箱（包括垃圾邮件），点击链接完成密码重置。",
+            text = stringResource(R.string.reset_email_detail, email),
             color = AppColors.TextSecondary,
             fontSize = 14.sp,
             textAlign = TextAlign.Center,
@@ -320,7 +323,7 @@ private fun SuccessContent(
                 contentColor = Color.Black
             )
         ) {
-            Text("返回登录", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(stringResource(R.string.back_to_login), fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.runformcoach.runformcoachai
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -7,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -26,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -34,17 +38,20 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.hilt.navigation.compose.hiltViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
-data class TabItem(val label: String, val icon: ImageVector)
+data class TabItem(val labelRes: Int, val icon: ImageVector)
 
 private val TABS = listOf(
-    TabItem("Analyze", Icons.Default.DirectionsRun),
-    TabItem("History", Icons.Default.History),
-    TabItem("Plan", Icons.Default.QueryStats),
-    TabItem("Challenge", Icons.Default.EmojiEvents),
-    TabItem("Profile", Icons.Default.Person)
+    TabItem(R.string.tab_analyze, Icons.Default.DirectionsRun),
+    TabItem(R.string.tab_history, Icons.Default.History),
+    TabItem(R.string.tab_plan, Icons.Default.QueryStats),
+    TabItem(R.string.tab_challenge, Icons.Default.EmojiEvents),
+    TabItem(R.string.tab_profile, Icons.Default.Person)
 )
 
 /** Auth sub-screens available before login. */
@@ -52,6 +59,10 @@ enum class AuthScreen { LOGIN, REGISTER, FORGOT_PASSWORD }
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageManager.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -71,6 +82,7 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
         var currentAuthScreen by remember { mutableStateOf(AuthScreen.LOGIN) }
 
         AppBackground(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+            Box(Modifier.fillMaxSize()) {
             when (currentAuthScreen) {
                 AuthScreen.LOGIN -> {
                     LoginScreen(
@@ -93,6 +105,8 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                     )
                 }
             }
+                AuthLanguageSelector(Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 12.dp))
+            }
         }
         return
     }
@@ -109,15 +123,16 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                 ) {
                     TABS.forEachIndexed { index, tab ->
                         val selected = selectedTab == index
+                        val label = stringResource(tab.labelRes)
                         NavigationBarItem(
                             selected = selected,
                             onClick = { selectedTab = index },
                             icon = {
-                                Icon(tab.icon, contentDescription = tab.label)
+                                Icon(tab.icon, contentDescription = label)
                             },
                             label = {
                                 Text(
-                                    tab.label,
+                                    label,
                                     fontSize = 11.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 )
@@ -146,6 +161,32 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                     3 -> ChallengeScreen()
                     4 -> ProfileScreen(vm)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthLanguageSelector(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier.testTag("auth_language_selector")) {
+        androidx.compose.material3.TextButton(
+            onClick = { expanded = true },
+            modifier = Modifier.testTag("auth_language_button"),
+        ) { Text(stringResource(R.string.language_short)) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            AppLanguage.entries.forEach { language ->
+                val label = when (language) {
+                    AppLanguage.SYSTEM -> stringResource(R.string.language_system)
+                    AppLanguage.ENGLISH -> stringResource(R.string.language_english)
+                    AppLanguage.SIMPLIFIED_CHINESE -> stringResource(R.string.language_simplified_chinese)
+                }
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    onClick = { AppLanguageManager.setAndRecreate(context, language) },
+                    modifier = Modifier.testTag("auth_language_${language.name.lowercase()}"),
+                )
             }
         }
     }

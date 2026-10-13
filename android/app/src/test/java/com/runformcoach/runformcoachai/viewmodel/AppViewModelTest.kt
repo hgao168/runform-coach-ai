@@ -1,6 +1,7 @@
 package com.runformcoach.runformcoachai.viewmodel
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import com.google.gson.Gson
 import com.runformcoach.runformcoachai.AnalysisResponse
@@ -26,6 +27,8 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.verify
+import io.mockk.slot
+import okio.Buffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
@@ -50,9 +53,13 @@ class AppViewModelTest {
     private val testDispatcher: TestDispatcher = StandardTestDispatcher(testScheduler)
 
     // Mocks
+    private val languagePreferences: SharedPreferences = mockk(relaxed = true) {
+        every { getString("language", null) } returns "en"
+    }
     private val appContext: Context = mockk(relaxed = true) {
         every { cacheDir } returns java.io.File(System.getProperty("java.io.tmpdir"))
         every { contentResolver.openInputStream(any()) } returns java.io.ByteArrayInputStream("mock-video".toByteArray())
+        every { getSharedPreferences("app_language_preferences", Context.MODE_PRIVATE) } returns languagePreferences
     }
     private val api: RunFormApi = mockk()
     private val tokenManager: TokenManager = mockk(relaxed = true)
@@ -126,7 +133,7 @@ class AppViewModelTest {
             videoQualityScore = null
         )
 
-        coEvery { api.analyzeVideo(any(), any()) } returns mockResponse
+        coEvery { api.analyzeVideo(any(), any(), any()) } returns mockResponse
         coEvery { analysisDao.insert(any()) } returns 1L
         every { database.analysisDao() } returns analysisDao
 
@@ -137,6 +144,24 @@ class AppViewModelTest {
         assertTrue(state is AnalysisState.Success)
         assertEquals(0.85, (state as AnalysisState.Success).result.confidence, 0.001)
         assertEquals("Good form", state.result.summary)
+    }
+
+    @Test
+    fun `analyzeVideo sends persisted Simplified Chinese language`() = runTest {
+        every { languagePreferences.getString("language", null) } returns "zh-CN"
+        viewModel.selectedVideoUri = mockk(relaxed = true)
+        val languagePart = slot<okhttp3.MultipartBody.Part>()
+        coEvery { api.analyzeVideo(any(), any(), capture(languagePart)) } returns
+            AnalysisResponse("良好", 0.8, emptyList(), emptyList(), null)
+        coEvery { analysisDao.insert(any()) } returns 1L
+
+        viewModel.analyzeVideo()
+        advanceUntilIdle()
+
+        val buffer = Buffer()
+        languagePart.captured.body.writeTo(buffer)
+        assertEquals("zh", buffer.readUtf8())
+        assertTrue(languagePart.captured.headers?.get("Content-Disposition")?.contains("name=\"language\"") == true)
     }
 
     @Test
@@ -151,7 +176,7 @@ class AppViewModelTest {
             issues = listOf(issue),
             videoQualityScore = 0.9,
         )
-        coEvery { api.analyzeVideo(any(), any()) } returns response
+        coEvery { api.analyzeVideo(any(), any(), any()) } returns response
         coEvery { analysisDao.insert(any()) } returns 1L
 
         viewModel.analyzeVideo()
@@ -175,7 +200,7 @@ class AppViewModelTest {
         val uri: Uri = mockk(relaxed = true)
         viewModel.selectedVideoUri = uri
 
-        coEvery { api.analyzeVideo(any(), any()) } throws RuntimeException("Network error")
+        coEvery { api.analyzeVideo(any(), any(), any()) } throws RuntimeException("Network error")
 
         viewModel.analyzeVideo()
         advanceUntilIdle()

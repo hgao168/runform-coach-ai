@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 
 /**
  * Login screen — email + password authentication.
@@ -78,6 +79,9 @@ fun LoginScreen(
 
     val loginState = vm.loginState
     val isLoading = loginState is LoginState.Loading
+    val enterEmailError = stringResource(R.string.enter_email)
+    val invalidEmailError = stringResource(R.string.enter_valid_email)
+    val enterPasswordError = stringResource(R.string.enter_password)
 
     // Clear local error when user starts typing again
     LaunchedEffect(email, password) {
@@ -113,7 +117,7 @@ fun LoginScreen(
                 letterSpacing = 2.sp
             )
             Text(
-                text = "智能跑步教练",
+                text = stringResource(R.string.app_tagline),
                 color = AppColors.TextSecondary,
                 fontSize = 16.sp
             )
@@ -123,13 +127,13 @@ fun LoginScreen(
             // ── Login card ───────────────────────────────────────────────────
             GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SectionTitle("登录")
+                    SectionTitle(stringResource(R.string.login))
 
                     // Email
                     OutlinedTextField(
                         value = email,
                         onValueChange = { email = it },
-                        label = { Text("邮箱") },
+                        label = { Text(stringResource(R.string.email)) },
                         placeholder = { Text("you@example.com", color = AppColors.TextMuted) },
                         singleLine = true,
                         leadingIcon = {
@@ -148,7 +152,7 @@ fun LoginScreen(
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("密码") },
+                        label = { Text(stringResource(R.string.password)) },
                         placeholder = { Text("********", color = AppColors.TextMuted) },
                         singleLine = true,
                         leadingIcon = {
@@ -159,7 +163,7 @@ fun LoginScreen(
                                 Icon(
                                     imageVector = if (passwordVisible) Icons.Default.Visibility
                                         else Icons.Default.VisibilityOff,
-                                    contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
+                                    contentDescription = stringResource(if (passwordVisible) R.string.hide_password else R.string.show_password),
                                     tint = AppColors.TextSecondary
                                 )
                             }
@@ -197,13 +201,13 @@ fun LoginScreen(
                             val trimmedEmail = email.trim().lowercase()
                             when {
                                 trimmedEmail.isEmpty() -> {
-                                    localError = "请输入邮箱地址"
+                                    localError = enterEmailError
                                 }
                                 !isValidEmail(trimmedEmail) -> {
-                                    localError = "请输入有效的邮箱地址"
+                                    localError = invalidEmailError
                                 }
                                 password.isEmpty() -> {
-                                    localError = "请输入密码"
+                                    localError = enterPasswordError
                                 }
                                 else -> {
                                     vm.login(trimmedEmail, password)
@@ -227,9 +231,9 @@ fun LoginScreen(
                                 strokeWidth = 2.dp
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text("登录中…", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(stringResource(R.string.logging_in), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         } else {
-                            Text("登录", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(stringResource(R.string.login), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         }
                     }
                 }
@@ -243,7 +247,7 @@ fun LoginScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "忘记密码？",
+                    text = stringResource(R.string.forgot_password),
                     color = AppColors.Mint,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -253,7 +257,7 @@ fun LoginScreen(
                     }
                 )
                 Text(
-                    text = "没有账号？去注册",
+                    text = stringResource(R.string.no_account_register),
                     color = AppColors.Mint,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,

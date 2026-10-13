@@ -76,16 +76,16 @@ fun HistoryScreen(vm: AppViewModel) {
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Clear History", color = Color.White) },
-            text = { Text("Delete all analysis records?", color = AppColors.TextSecondary) },
+            title = { Text(stringResource(R.string.clear_history), color = Color.White) },
+            text = { Text(stringResource(R.string.clear_history_confirm), color = AppColors.TextSecondary) },
             confirmButton = {
                 TextButton(onClick = {
                     vm.clearHistory()
                     showClearDialog = false
-                }) { Text("Delete All", color = AppColors.Red) }
+                }) { Text(stringResource(R.string.delete_all), color = AppColors.Red) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) { Text("Cancel", color = AppColors.TextSecondary) }
+                TextButton(onClick = { showClearDialog = false }) { Text(stringResource(R.string.cancel), color = AppColors.TextSecondary) }
             },
             containerColor = AppColors.Ink,
             titleContentColor = Color.White
@@ -102,12 +102,12 @@ fun HistoryScreen(vm: AppViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("History", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("${vm.history.size} analyses", color = AppColors.TextSecondary, fontSize = 13.sp)
+                Text(stringResource(R.string.history_title), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.x_analyses, vm.history.size), color = AppColors.TextSecondary, fontSize = 13.sp)
             }
             if (vm.history.isNotEmpty()) {
                 IconButton(onClick = { showClearDialog = true }) {
-                    Icon(Icons.Default.Delete, contentDescription = "Clear", tint = AppColors.Red)
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.clear_history), tint = AppColors.Red)
                 }
             }
         }
@@ -236,7 +236,7 @@ private fun HistoryItemCard(
                                     .background(AppColors.Card)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
-                                Text("+${item.result.issues.size - 3} more", color = AppColors.TextMuted, fontSize = 11.sp)
+                                Text(stringResource(R.string.x_more, item.result.issues.size - 3), color = AppColors.TextMuted, fontSize = 11.sp)
                             }
                         }
                     }

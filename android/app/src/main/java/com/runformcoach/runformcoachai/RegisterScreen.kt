@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 
 // ── Password strength enum ─────────────────────────────────────────────────────
 
@@ -87,6 +88,11 @@ fun RegisterScreen(
 
     val loginState = vm.loginState
     val isLoading = loginState is LoginState.Loading
+    val validationMessages = listOf(
+        stringResource(R.string.enter_email), stringResource(R.string.enter_valid_email),
+        stringResource(R.string.enter_password), stringResource(R.string.password_too_short),
+        stringResource(R.string.confirm_password_error), stringResource(R.string.passwords_mismatch),
+    )
 
     // Clear local error when API state changes
     val apiError = (loginState as? LoginState.Error)?.message
@@ -108,14 +114,14 @@ fun RegisterScreen(
         ) {
             // ── Header ──────────────────────────────────────────────────────────
             Text(
-                text = "注册",
+                text = stringResource(R.string.register),
                 color = Color.White,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "创建账号以同步你的数据",
+                text = stringResource(R.string.register_subtitle),
                 color = AppColors.TextSecondary,
                 fontSize = 14.sp
             )
@@ -129,8 +135,8 @@ fun RegisterScreen(
                     OutlinedTextField(
                         value = nickname,
                         onValueChange = { nickname = it; localError = null },
-                        label = { Text("昵称（可选）") },
-                        placeholder = { Text("你的昵称", color = AppColors.TextMuted) },
+                        label = { Text(stringResource(R.string.nickname_optional)) },
+                        placeholder = { Text(stringResource(R.string.nickname_hint), color = AppColors.TextMuted) },
                         leadingIcon = {
                             Icon(Icons.Default.Person, contentDescription = null, tint = AppColors.TextSecondary)
                         },
@@ -144,7 +150,7 @@ fun RegisterScreen(
                     OutlinedTextField(
                         value = email,
                         onValueChange = { email = it; localError = null },
-                        label = { Text("邮箱") },
+                        label = { Text(stringResource(R.string.email)) },
                         placeholder = { Text("you@example.com", color = AppColors.TextMuted) },
                         leadingIcon = {
                             Icon(Icons.Default.Email, contentDescription = null, tint = AppColors.TextSecondary)
@@ -162,8 +168,8 @@ fun RegisterScreen(
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it; localError = null },
-                        label = { Text("密码") },
-                        placeholder = { Text("至少6位字符", color = AppColors.TextMuted) },
+                        label = { Text(stringResource(R.string.password)) },
+                        placeholder = { Text(stringResource(R.string.password_hint), color = AppColors.TextMuted) },
                         leadingIcon = {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = AppColors.TextSecondary)
                         },
@@ -171,7 +177,7 @@ fun RegisterScreen(
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
+                                    contentDescription = stringResource(if (passwordVisible) R.string.hide_password else R.string.show_password),
                                     tint = AppColors.TextSecondary
                                 )
                             }
@@ -199,8 +205,8 @@ fun RegisterScreen(
                     OutlinedTextField(
                         value = confirmPassword,
                         onValueChange = { confirmPassword = it; localError = null },
-                        label = { Text("确认密码") },
-                        placeholder = { Text("再次输入密码", color = AppColors.TextMuted) },
+                        label = { Text(stringResource(R.string.confirm_password)) },
+                        placeholder = { Text(stringResource(R.string.confirm_password_hint), color = AppColors.TextMuted) },
                         leadingIcon = {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = AppColors.TextSecondary)
                         },
@@ -208,7 +214,7 @@ fun RegisterScreen(
                             IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
                                 Icon(
                                     if (confirmPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (confirmPasswordVisible) "隐藏密码" else "显示密码",
+                                    contentDescription = stringResource(if (confirmPasswordVisible) R.string.hide_password else R.string.show_password),
                                     tint = AppColors.TextSecondary
                                 )
                             }
@@ -230,7 +236,7 @@ fun RegisterScreen(
                     // -- Confirm password match hint --
                     if (confirmPassword.isNotEmpty() && password != confirmPassword) {
                         Text(
-                            text = "两次输入的密码不一致",
+                            text = stringResource(R.string.passwords_mismatch),
                             color = AppColors.Red,
                             fontSize = 12.sp
                         )
@@ -240,7 +246,7 @@ fun RegisterScreen(
                     Button(
                         onClick = {
                             focusManager.clearFocus()
-                            val validationError = validateInputs(email, password, confirmPassword)
+                            val validationError = validateInputs(email, password, confirmPassword, validationMessages)
                             if (validationError != null) {
                                 localError = validationError
                                 return@Button
@@ -271,9 +277,9 @@ fun RegisterScreen(
                                 strokeWidth = 2.dp
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text("注册中…", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(stringResource(R.string.registering), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         } else {
-                            Text("注册", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(stringResource(R.string.register), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         }
                     }
                 }
@@ -305,7 +311,7 @@ fun RegisterScreen(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = "已有账号？",
+                    text = stringResource(R.string.have_account),
                     color = AppColors.TextSecondary,
                     fontSize = 14.sp
                 )
@@ -314,7 +320,7 @@ fun RegisterScreen(
                     onNavigateToLogin()
                 }) {
                     Text(
-                        text = "去登录",
+                        text = stringResource(R.string.go_to_login),
                         color = AppColors.Mint,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
@@ -362,9 +368,9 @@ private fun PasswordStrengthBar(password: String) {
         Spacer(Modifier.height(4.dp))
         Text(
             text = when (strength) {
-                PasswordStrength.WEAK -> "弱 — 建议使用8位以上混合字符"
-                PasswordStrength.MEDIUM -> "中 — 建议添加特殊字符"
-                PasswordStrength.STRONG -> "强 — 密码强度良好"
+                PasswordStrength.WEAK -> stringResource(R.string.password_strength_weak)
+                PasswordStrength.MEDIUM -> stringResource(R.string.password_strength_medium)
+                PasswordStrength.STRONG -> stringResource(R.string.password_strength_strong)
             },
             color = when (strength) {
                 PasswordStrength.WEAK -> AppColors.Red
@@ -393,16 +399,16 @@ private fun evaluatePasswordStrength(password: String): PasswordStrength {
     }
 }
 
-private fun validateInputs(email: String, password: String, confirmPassword: String): String? {
+private fun validateInputs(email: String, password: String, confirmPassword: String, messages: List<String>): String? {
     val trimmedEmail = email.trim()
-    if (trimmedEmail.isEmpty()) return "请输入邮箱地址"
-    if (!isValidEmail(trimmedEmail)) return "请输入有效的邮箱地址"
+    if (trimmedEmail.isEmpty()) return messages[0]
+    if (!isValidEmail(trimmedEmail)) return messages[1]
 
-    if (password.isEmpty()) return "请输入密码"
-    if (password.length < 6) return "密码至少需要6位字符"
+    if (password.isEmpty()) return messages[2]
+    if (password.length < 6) return messages[3]
 
-    if (confirmPassword.isEmpty()) return "请确认密码"
-    if (password != confirmPassword) return "两次输入的密码不一致"
+    if (confirmPassword.isEmpty()) return messages[4]
+    if (password != confirmPassword) return messages[5]
 
     return null
 }

@@ -2,11 +2,19 @@
 <resources>
     <!-- ── App name ──────────────────────────────────────────────────────── -->
     <string name="app_name">RunForm</string>
+    <string name="app_tagline">AI 跑步防伤教练</string>
+    <string name="guidance_close">距离太近</string>
+    <string name="guidance_step_back">请后退</string>
+    <string name="guidance_move_closer">请靠近</string>
+    <string name="guidance_ready">准备好了！</string>
+    <string name="guidance_in_frame">已进入画面</string>
+    <string name="guidance_stop_recording">停止录制</string>
 
     <!-- ── Tab bar ───────────────────────────────────────────────────────── -->
     <string name="tab_analyze">分析</string>
     <string name="tab_history">历史</string>
     <string name="tab_plan">计划</string>
+    <string name="tab_challenge">挑战</string>
     <string name="tab_profile">我的</string>
 
     <!-- ── Analyze tab - hero ─────────────────────────────────────────────── -->
@@ -59,6 +67,8 @@
     <string name="video_quality">视频质量</string>
     <string name="exercises">练习</string>
     <string name="analyze_new_video">分析新视频</string>
+    <string name="share_archaeology">分享发现</string>
+    <string name="star_rating">%1$d 星评分</string>
 
     <!-- ── Injury risk hints per metric (Marketing alignment) ──────────────── -->
     <string name="injury_risk_cadence_low">步频偏低，可能增加膝盖冲击</string>
@@ -207,6 +217,50 @@
     <string name="injury_placeholder">例如：膝盖疼痛，足底筋膜炎…</string>
     <string name="save_profile">保存资料</string>
     <string name="saved">已保存！</string>
+    <string name="language">语言</string>
+    <string name="language_short">语言</string>
+    <string name="language_system">跟随设备语言</string>
+    <string name="language_english">English（英语）</string>
+    <string name="language_simplified_chinese">简体中文</string>
+    <string name="logout">退出登录</string>
+    <string name="logout_title">退出登录？</string>
+    <string name="logout_confirm">确定要退出登录吗？</string>
+    <string name="confirm">确定</string>
+    <string name="login">登录</string>
+    <string name="logging_in">登录中…</string>
+    <string name="email">邮箱</string>
+    <string name="password">密码</string>
+    <string name="show_password">显示密码</string>
+    <string name="hide_password">隐藏密码</string>
+    <string name="enter_email">请输入邮箱地址</string>
+    <string name="enter_valid_email">请输入有效的邮箱地址</string>
+    <string name="enter_password">请输入密码</string>
+    <string name="forgot_password">忘记密码？</string>
+    <string name="no_account_register">没有账号？去注册</string>
+    <string name="register">注册</string>
+    <string name="registering">注册中…</string>
+    <string name="register_subtitle">创建账号以同步你的数据</string>
+    <string name="nickname_hint">你的昵称</string>
+    <string name="password_hint">至少6位字符</string>
+    <string name="confirm_password">确认密码</string>
+    <string name="confirm_password_hint">再次输入密码</string>
+    <string name="password_too_short">密码至少需要6位字符</string>
+    <string name="confirm_password_error">请确认密码</string>
+    <string name="passwords_mismatch">两次输入的密码不一致</string>
+    <string name="have_account">已有账号？</string>
+    <string name="go_to_login">去登录</string>
+    <string name="password_strength_weak">弱 — 建议使用8位以上混合字符</string>
+    <string name="password_strength_medium">中 — 建议添加特殊字符</string>
+    <string name="password_strength_strong">强 — 密码强度良好</string>
+    <string name="forgot_password_title">忘记密码</string>
+    <string name="forgot_password_instruction">请输入注册时使用的邮箱地址，我们将发送一封密码重置邮件。</string>
+    <string name="sending">发送中…</string>
+    <string name="send_reset_email">发送重置邮件</string>
+    <string name="back_to_login">返回登录</string>
+    <string name="success">成功</string>
+    <string name="reset_email_sent">重置邮件已发送</string>
+    <string name="check_reset_email">重置邮件已发送，请查收</string>
+    <string name="reset_email_detail">我们已将重置密码的链接发送至\n%1$s\n请检查收件箱（包括垃圾邮件），点击链接完成密码重置。</string>
 
     <!-- ── Enums - RunnerLevel ───────────────────────────────────────────── -->
     <string name="level_beginner">初学者</string>

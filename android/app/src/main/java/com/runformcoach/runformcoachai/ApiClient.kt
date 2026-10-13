@@ -14,7 +14,8 @@ interface RunFormApi {
     @POST("analyze")
     suspend fun analyzeVideo(
         @Part video: MultipartBody.Part,
-        @Part mode: MultipartBody.Part
+        @Part mode: MultipartBody.Part,
+        @Part language: MultipartBody.Part
     ): AnalysisResponse
 
     // ── Auth ───────────────────────────────────────────────────────────────────

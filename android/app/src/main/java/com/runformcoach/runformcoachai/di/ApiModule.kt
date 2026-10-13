@@ -62,4 +62,7 @@ object VideoPartFactory {
 
     fun buildModePart(mode: String): MultipartBody.Part =
         MultipartBody.Part.createFormData("mode", mode)
+
+    fun buildLanguagePart(language: String): MultipartBody.Part =
+        MultipartBody.Part.createFormData("language", language)
 }

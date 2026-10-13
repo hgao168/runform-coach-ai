@@ -97,13 +97,13 @@ fun AnalyzeScreen(vm: AppViewModel) {
         item {
             Column {
                 Text(
-                    text = "RunForm Injury Prevention Coach",
+                    text = stringResource(R.string.analyze_title),
                     color = Color.White,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Upload or record a video — AI checks your form for injury risks",
+                    text = stringResource(R.string.analyze_subtitle),
                     color = AppColors.TextSecondary,
                     fontSize = 14.sp
                 )
@@ -114,7 +114,7 @@ fun AnalyzeScreen(vm: AppViewModel) {
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionTitle("Camera Angle")
+                    SectionTitle(stringResource(R.string.camera_angle))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -180,8 +180,8 @@ fun AnalyzeScreen(vm: AppViewModel) {
                             tint = AppColors.Mint,
                             modifier = Modifier.size(40.dp)
                         )
-                        Text("Video selected", color = AppColors.Mint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Tap to change", color = AppColors.TextMuted, fontSize = 12.sp)
+                        Text(stringResource(R.string.video_selected), color = AppColors.Mint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.tap_to_change), color = AppColors.TextMuted, fontSize = 12.sp)
                     }
                 } else {
                     Column(
@@ -194,7 +194,7 @@ fun AnalyzeScreen(vm: AppViewModel) {
                             tint = AppColors.TextMuted,
                             modifier = Modifier.size(48.dp)
                         )
-                        Text("Tap to pick video", color = AppColors.TextMuted, fontSize = 14.sp)
+                        Text(stringResource(R.string.tap_to_pick_video), color = AppColors.TextMuted, fontSize = 14.sp)
                     }
                 }
             }
@@ -214,7 +214,7 @@ fun AnalyzeScreen(vm: AppViewModel) {
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Pick Video")
+                    Text(stringResource(R.string.pick_video))
                 }
                 OutlinedButton(
                     onClick = { captureVideoLauncher.launch(createCaptureUri()) },
@@ -224,7 +224,7 @@ fun AnalyzeScreen(vm: AppViewModel) {
                 ) {
                     Icon(Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Record")
+                    Text(stringResource(R.string.record))
                 }
             }
         }
@@ -348,9 +348,9 @@ fun AnalyzeScreen(vm: AppViewModel) {
                         strokeWidth = 2.dp
                     )
                     Spacer(Modifier.width(10.dp))
-                    Text("Analyzing...", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.analyzing), fontWeight = FontWeight.Bold)
                 } else {
-                    Text("Analyze Running Form", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(stringResource(R.string.analyze_running_form), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             }
         }
@@ -367,7 +367,7 @@ fun AnalyzeScreen(vm: AppViewModel) {
                         .border(1.dp, AppColors.Red.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                         .padding(16.dp)
                 ) {
-                    Text("Error: $msg", color = AppColors.Red, fontSize = 14.sp)
+                    Text(stringResource(R.string.error_prefix, msg), color = AppColors.Red, fontSize = 14.sp)
                 }
             }
         }
@@ -376,7 +376,7 @@ fun AnalyzeScreen(vm: AppViewModel) {
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Recording Tips")
+                    SectionTitle(stringResource(R.string.recording_tips))
                     val tips = listOf(
                         "Film on a treadmill or flat, consistent surface",
                         "Use good lighting — avoid backlighting",

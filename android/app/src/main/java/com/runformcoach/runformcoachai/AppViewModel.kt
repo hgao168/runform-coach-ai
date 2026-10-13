@@ -188,13 +188,16 @@ class AppViewModel @Inject constructor(
                     ((1.0 - compressedSize.toDouble() / originalSize) * 100).toInt()
                 } else 0
 
-                compressionMessage = "Reduced from ${formatBytes(originalSize)} to ${formatBytes(compressedSize)}"
+                compressionMessage = appMessage(
+                    "Reduced from ${formatBytes(originalSize)} to ${formatBytes(compressedSize)}",
+                    "已从 ${formatBytes(originalSize)} 压缩至 ${formatBytes(compressedSize)}",
+                )
                 isCompressing = false
                 compressionProgress = 1f
             } catch (e: Exception) {
                 // Compression failed — proceed with original
                 compressedFilePath = null
-                compressionMessage = "Compression skipped: ${e.message}"
+                compressionMessage = appMessage("Compression skipped: ${e.message}", "已跳过压缩：${e.message}")
                 isCompressing = false
                 compressionProgress = 1f
             }
@@ -217,7 +220,10 @@ class AppViewModel @Inject constructor(
                 }
                 val videoPart = VideoPartFactory.buildVideoPart(videoFile)
                 val modePart = VideoPartFactory.buildModePart(selectedMode)
-                val result = api.analyzeVideo(videoPart, modePart)
+                val languagePart = VideoPartFactory.buildLanguagePart(
+                    AppLanguageManager.effectiveLanguageCode(appContext)
+                )
+                val result = api.analyzeVideo(videoPart, modePart, languagePart)
                 analysisState = AnalysisState.Success(result)
                 saveAnalysisToRoom(videoFile.name, sourceUri.toString(), result)
                 // Clean up compressed file
@@ -563,14 +569,14 @@ class AppViewModel @Inject constructor(
         val msg = (e.message ?: "").lowercase()
         return when {
             msg.contains("already registered") || msg.contains("already exists") || msg.contains("409") ->
-                "该邮箱已注册，请直接登录"
+                appMessage("This email is already registered. Please log in.", "该邮箱已注册，请直接登录")
             msg.contains("invalid email or password") || msg.contains("401") ->
-                "邮箱或密码错误，请重试"
+                appMessage("Incorrect email or password. Please try again.", "邮箱或密码错误，请重试")
             msg.contains("network") || msg.contains("timeout") || msg.contains("unable to resolve") ->
-                "网络错误，请检查网络连接后重试"
+                appMessage("Network error. Check your connection and try again.", "网络错误，请检查网络连接后重试")
             msg.contains("not found") || msg.contains("404") ->
-                "服务暂不可用，请稍后重试"
-            else -> "操作失败：${e.message ?: "未知错误"}"
+                appMessage("Service unavailable. Please try again later.", "服务暂不可用，请稍后重试")
+            else -> appMessage("Operation failed: ${e.message ?: "Unknown error"}", "操作失败：${e.message ?: "未知错误"}")
         }
     }
 
@@ -579,14 +585,17 @@ class AppViewModel @Inject constructor(
         val msg = (e.message ?: "").lowercase()
         return when {
             msg.contains("not found") || msg.contains("404") ->
-                "该邮箱未注册，请先创建账号"
+                appMessage("No account exists for this email. Please register first.", "该邮箱未注册，请先创建账号")
             msg.contains("network") || msg.contains("timeout") || msg.contains("unable to resolve") ->
-                "网络错误，请检查网络连接后重试"
+                appMessage("Network error. Check your connection and try again.", "网络错误，请检查网络连接后重试")
             msg.contains("429") || msg.contains("too many") ->
-                "请求过于频繁，请稍后再试"
-            else -> "发送失败：${e.message ?: "未知错误"}"
+                appMessage("Too many requests. Please try again later.", "请求过于频繁，请稍后再试")
+            else -> appMessage("Send failed: ${e.message ?: "Unknown error"}", "发送失败：${e.message ?: "未知错误"}")
         }
     }
+
+    private fun appMessage(english: String, chinese: String): String =
+        if (AppLanguageManager.effectiveLanguageCode(appContext) == "zh") chinese else english
 
     // ── Utility ───────────────────────────────────────────────────────────────
 

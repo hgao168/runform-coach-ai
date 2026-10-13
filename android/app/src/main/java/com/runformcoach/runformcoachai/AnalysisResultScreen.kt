@@ -69,7 +69,7 @@ fun AnalysisResultScreen(
     analysisId: String? = null
 ) {
     val context = LocalContext.current
-    val isChinese = Locale.getDefault().language == "zh"
+    val isChinese = AppLanguageManager.effectiveLanguageCode(context) == "zh"
     val countryCode = Locale.getDefault().country
 
     Column(
@@ -116,7 +116,7 @@ fun AnalysisResultScreen(
             }) {
                 Icon(
                     imageVector = Icons.Default.Share,
-                    contentDescription = "Share archaeology",
+                    contentDescription = stringResource(R.string.share_archaeology),
                     tint = AppColors.Orange,
                     modifier = Modifier.size(22.dp)
                 )
@@ -391,7 +391,7 @@ private fun StarRatingRow(
             val isFilled = star <= rating
             Icon(
                 imageVector = if (isFilled) Icons.Default.Star else Icons.Default.StarBorder,
-                contentDescription = "$star star${if (star > 1) "s" else ""}",
+                contentDescription = stringResource(R.string.star_rating, star),
                 modifier = Modifier
                     .size(36.dp)
                     .padding(2.dp)
