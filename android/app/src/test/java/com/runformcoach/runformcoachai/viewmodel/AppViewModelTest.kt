@@ -25,42 +25,43 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.verify
 import io.mockk.slot
-import okio.Buffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.TestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import okio.Buffer
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Assertions.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
-
     private val testScheduler = TestCoroutineScheduler()
     private val testDispatcher: TestDispatcher = StandardTestDispatcher(testScheduler)
 
     // Mocks
-    private val languagePreferences: SharedPreferences = mockk(relaxed = true) {
-        every { getString("language", null) } returns "en"
-    }
-    private val appContext: Context = mockk(relaxed = true) {
-        every { cacheDir } returns java.io.File(System.getProperty("java.io.tmpdir"))
-        every { contentResolver.openInputStream(any()) } returns java.io.ByteArrayInputStream("mock-video".toByteArray())
-        every { getSharedPreferences("app_language_preferences", Context.MODE_PRIVATE) } returns languagePreferences
-    }
+    private val languagePreferences: SharedPreferences =
+        mockk(relaxed = true) {
+            every { getString("language", null) } returns "en"
+        }
+    private val appContext: Context =
+        mockk(relaxed = true) {
+            every { cacheDir } returns java.io.File(System.getProperty("java.io.tmpdir"))
+            every { contentResolver.openInputStream(any()) } returns java.io.ByteArrayInputStream("mock-video".toByteArray())
+            every { getSharedPreferences("app_language_preferences", Context.MODE_PRIVATE) } returns languagePreferences
+        }
     private val api: RunFormApi = mockk()
     private val tokenManager: TokenManager = mockk(relaxed = true)
     private val database: RunFormDatabase = mockk()
@@ -103,230 +104,266 @@ class AppViewModelTest {
     // ── Analysis state machine tests ───────────────────────────────────────────
 
     @Test
-    fun `analysis state starts as Idle`() = runTest {
-        assertTrue(viewModel.analysisState is AnalysisState.Idle)
-    }
+    fun `analysis state starts as Idle`() =
+        runTest {
+            assertTrue(viewModel.analysisState is AnalysisState.Idle)
+        }
 
     @Test
-    fun `analyzeVideo transitions Idle to Loading`() = runTest {
-        // Arrange: set a video URI
-        val uri: Uri = mockk(relaxed = true)
-        viewModel.selectedVideoUri = uri
+    fun `analyzeVideo transitions Idle to Loading`() =
+        runTest {
+            // Arrange: set a video URI
+            val uri: Uri = mockk(relaxed = true)
+            viewModel.selectedVideoUri = uri
 
-        // Act
-        viewModel.analyzeVideo()
+            // Act
+            viewModel.analyzeVideo()
 
-        // Assert: state transitions to Loading immediately (before coroutine executes)
-        assertEquals(AnalysisState.Loading::class, viewModel.analysisState::class)
-    }
-
-    @Test
-    fun `analyzeVideo transitions to Success on API success`() = runTest {
-        val uri: Uri = mockk(relaxed = true)
-        viewModel.selectedVideoUri = uri
-
-        val mockResponse = AnalysisResponse(
-            summary = "Good form",
-            confidence = 0.85,
-            metrics = listOf(Metric("Cadence", 0.8, "good", "Steady rhythm")),
-            issues = emptyList(),
-            videoQualityScore = null
-        )
-
-        coEvery { api.analyzeVideo(any(), any(), any()) } returns mockResponse
-        coEvery { analysisDao.insert(any()) } returns 1L
-        every { database.analysisDao() } returns analysisDao
-
-        viewModel.analyzeVideo()
-        advanceUntilIdle()
-
-        val state = viewModel.analysisState
-        assertTrue(state is AnalysisState.Success)
-        assertEquals(0.85, (state as AnalysisState.Success).result.confidence, 0.001)
-        assertEquals("Good form", state.result.summary)
-    }
+            // Assert: state transitions to Loading immediately (before coroutine executes)
+            assertEquals(AnalysisState.Loading::class, viewModel.analysisState::class)
+        }
 
     @Test
-    fun `analyzeVideo sends persisted Simplified Chinese language`() = runTest {
-        every { languagePreferences.getString("language", null) } returns "zh-CN"
-        viewModel.selectedVideoUri = mockk(relaxed = true)
-        val languagePart = slot<okhttp3.MultipartBody.Part>()
-        coEvery { api.analyzeVideo(any(), any(), capture(languagePart)) } returns
-            AnalysisResponse("良好", 0.8, emptyList(), emptyList(), null)
-        coEvery { analysisDao.insert(any()) } returns 1L
+    fun `analyzeVideo transitions to Success on API success`() =
+        runTest {
+            val uri: Uri = mockk(relaxed = true)
+            viewModel.selectedVideoUri = uri
 
-        viewModel.analyzeVideo()
-        advanceUntilIdle()
+            val mockResponse =
+                AnalysisResponse(
+                    summary = "Good form",
+                    confidence = 0.85,
+                    metrics = listOf(Metric("Cadence", 0.8, "good", "Steady rhythm")),
+                    issues = emptyList(),
+                    videoQualityScore = null,
+                )
 
-        val buffer = Buffer()
-        languagePart.captured.body.writeTo(buffer)
-        assertEquals("zh", buffer.readUtf8())
-        assertTrue(languagePart.captured.headers?.get("Content-Disposition")?.contains("name=\"language\"") == true)
-    }
+            coEvery { api.analyzeVideo(any(), any(), any()) } returns mockResponse
+            coEvery { analysisDao.insert(any()) } returns 1L
+            every { database.analysisDao() } returns analysisDao
+
+            viewModel.analyzeVideo()
+            advanceUntilIdle()
+
+            val state = viewModel.analysisState
+            assertTrue(state is AnalysisState.Success)
+            assertEquals(0.85, (state as AnalysisState.Success).result.confidence, 0.001)
+            assertEquals("Good form", state.result.summary)
+        }
 
     @Test
-    fun `analyzeVideo keeps strength focus issues in state and persisted history`() = runTest {
-        viewModel.selectedVideoUri = mockk(relaxed = true)
-        val exercise = Exercise("Box Jumps", "Plyometrics", 3, "10", 2, "Reduce vertical bounce")
-        val issue = Issue("Vertical Oscillation", "High", "Too much upward movement", listOf(exercise))
-        val response = AnalysisResponse(
-            summary = "Reduce bounce",
-            confidence = 0.72,
-            metrics = List(12) { Metric("Metric $it", 0.6, "Needs work", "Detail") },
-            issues = listOf(issue),
-            videoQualityScore = 0.9,
-        )
-        coEvery { api.analyzeVideo(any(), any(), any()) } returns response
-        coEvery { analysisDao.insert(any()) } returns 1L
+    fun `analyzeVideo sends persisted Simplified Chinese language`() =
+        runTest {
+            every { languagePreferences.getString("language", null) } returns "zh-CN"
+            viewModel.selectedVideoUri = mockk(relaxed = true)
+            val languagePart = slot<okhttp3.MultipartBody.Part>()
+            coEvery { api.analyzeVideo(any(), any(), capture(languagePart)) } returns
+                AnalysisResponse("良好", 0.8, emptyList(), emptyList(), null)
+            coEvery { analysisDao.insert(any()) } returns 1L
 
-        viewModel.analyzeVideo()
-        advanceUntilIdle()
+            viewModel.analyzeVideo()
+            advanceUntilIdle()
 
-        val result = (viewModel.analysisState as AnalysisState.Success).result
-        assertEquals("Vertical Oscillation", result.issues.single().title)
-        assertEquals("Box Jumps", result.issues.single().recommendedExercises.single().name)
-        coVerify {
-            analysisDao.insert(
-                match { entity ->
-                    Gson().fromJson(entity.analysisJson, AnalysisResponse::class.java)
-                        .issues.single().recommendedExercises.single().reason == "Reduce vertical bounce"
-                },
+            val buffer = Buffer()
+            languagePart.captured.body.writeTo(buffer)
+            assertEquals("zh", buffer.readUtf8())
+            assertTrue(
+                languagePart.captured.headers
+                    ?.get("Content-Disposition")
+                    ?.contains("name=\"language\"") == true,
             )
         }
-    }
 
     @Test
-    fun `analyzeVideo transitions to Error on API failure`() = runTest {
-        val uri: Uri = mockk(relaxed = true)
-        viewModel.selectedVideoUri = uri
+    fun `analyzeVideo keeps strength focus issues in state and persisted history`() =
+        runTest {
+            viewModel.selectedVideoUri = mockk(relaxed = true)
+            val exercise = Exercise("Box Jumps", "Plyometrics", 3, "10", 2, "Reduce vertical bounce")
+            val issue = Issue("Vertical Oscillation", "High", "Too much upward movement", listOf(exercise))
+            val response =
+                AnalysisResponse(
+                    summary = "Reduce bounce",
+                    confidence = 0.72,
+                    metrics = List(12) { Metric("Metric $it", 0.6, "Needs work", "Detail") },
+                    issues = listOf(issue),
+                    videoQualityScore = 0.9,
+                )
+            coEvery { api.analyzeVideo(any(), any(), any()) } returns response
+            coEvery { analysisDao.insert(any()) } returns 1L
 
-        coEvery { api.analyzeVideo(any(), any(), any()) } throws RuntimeException("Network error")
+            viewModel.analyzeVideo()
+            advanceUntilIdle()
 
-        viewModel.analyzeVideo()
-        advanceUntilIdle()
-
-        val state = viewModel.analysisState
-        assertTrue(state is AnalysisState.Error)
-        assertEquals("Network error", (state as AnalysisState.Error).message)
-    }
+            val result = (viewModel.analysisState as AnalysisState.Success).result
+            assertEquals("Vertical Oscillation", result.issues.single().title)
+            assertEquals(
+                "Box Jumps",
+                result.issues
+                    .single()
+                    .recommendedExercises
+                    .single()
+                    .name,
+            )
+            coVerify {
+                analysisDao.insert(
+                    match { entity ->
+                        Gson()
+                            .fromJson(entity.analysisJson, AnalysisResponse::class.java)
+                            .issues
+                            .single()
+                            .recommendedExercises
+                            .single()
+                            .reason == "Reduce vertical bounce"
+                    },
+                )
+            }
+        }
 
     @Test
-    fun `analyzeVideo does nothing when no video selected`() = runTest {
-        viewModel.selectedVideoUri = null
-        viewModel.analyzeVideo()
-        assertTrue(viewModel.analysisState is AnalysisState.Idle)
-    }
+    fun `analyzeVideo transitions to Error on API failure`() =
+        runTest {
+            val uri: Uri = mockk(relaxed = true)
+            viewModel.selectedVideoUri = uri
+
+            coEvery { api.analyzeVideo(any(), any(), any()) } throws RuntimeException("Network error")
+
+            viewModel.analyzeVideo()
+            advanceUntilIdle()
+
+            val state = viewModel.analysisState
+            assertTrue(state is AnalysisState.Error)
+            assertEquals("Network error", (state as AnalysisState.Error).message)
+        }
 
     @Test
-    fun `resetAnalysis returns to Idle and clears URI`() = runTest {
-        val uri: Uri = mockk(relaxed = true)
-        viewModel.selectedVideoUri = uri
-        viewModel.analysisState = AnalysisState.Success(
-            AnalysisResponse("ok", 0.5, emptyList(), emptyList(), null)
-        )
+    fun `analyzeVideo does nothing when no video selected`() =
+        runTest {
+            viewModel.selectedVideoUri = null
+            viewModel.analyzeVideo()
+            assertTrue(viewModel.analysisState is AnalysisState.Idle)
+        }
 
-        viewModel.resetAnalysis()
+    @Test
+    fun `resetAnalysis returns to Idle and clears URI`() =
+        runTest {
+            val uri: Uri = mockk(relaxed = true)
+            viewModel.selectedVideoUri = uri
+            viewModel.analysisState =
+                AnalysisState.Success(
+                    AnalysisResponse("ok", 0.5, emptyList(), emptyList(), null),
+                )
 
-        assertTrue(viewModel.analysisState is AnalysisState.Idle)
-        assertNull(viewModel.selectedVideoUri)
-    }
+            viewModel.resetAnalysis()
+
+            assertTrue(viewModel.analysisState is AnalysisState.Idle)
+            assertNull(viewModel.selectedVideoUri)
+        }
 
     // ── History CRUD tests ─────────────────────────────────────────────────────
 
     @Test
-    fun `history is initially empty`() = runTest {
-        coEvery { analysisDao.observeAll() } returns flowOf(emptyList())
-        advanceUntilIdle()
-        assertTrue(viewModel.history.isEmpty())
-    }
+    fun `history is initially empty`() =
+        runTest {
+            coEvery { analysisDao.observeAll() } returns flowOf(emptyList())
+            advanceUntilIdle()
+            assertTrue(viewModel.history.isEmpty())
+        }
 
     @Test
-    fun `history loads from Room on init`() = runTest {
-        val entity = AnalysisHistoryEntity(
-            id = 1,
-            userId = "local",
-            videoUri = "content://video/1",
-            analysisJson = """{"summary":"test","confidence":0.9,"metrics":[],"issues":[]}""",
-            metricsJson = "[]",
-            confidence = 0.9,
-            createdAt = 1000L
-        )
+    fun `history loads from Room on init`() =
+        runTest {
+            val entity =
+                AnalysisHistoryEntity(
+                    id = 1,
+                    userId = "local",
+                    videoUri = "content://video/1",
+                    analysisJson = """{"summary":"test","confidence":0.9,"metrics":[],"issues":[]}""",
+                    metricsJson = "[]",
+                    confidence = 0.9,
+                    createdAt = 1000L,
+                )
 
-        coEvery { analysisDao.observeAll() } returns flowOf(listOf(entity))
-        coEvery { profileDao.getByUser() } returns null
+            coEvery { analysisDao.observeAll() } returns flowOf(listOf(entity))
+            coEvery { profileDao.getByUser() } returns null
 
-        // Re-create ViewModel so init picks up the flow
-        viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
-        advanceUntilIdle()
+            // Re-create ViewModel so init picks up the flow
+            viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
+            advanceUntilIdle()
 
-        assertEquals(1, viewModel.history.size)
-        assertEquals("test", viewModel.history[0].result.summary)
-        assertEquals("1", viewModel.history[0].id)
-    }
+            assertEquals(1, viewModel.history.size)
+            assertEquals("test", viewModel.history[0].result.summary)
+            assertEquals("1", viewModel.history[0].id)
+        }
 
     @Test
-    fun `clearHistory deletes all from DAO`() = runTest {
-        coEvery { analysisDao.deleteAll() } just Runs
+    fun `clearHistory deletes all from DAO`() =
+        runTest {
+            coEvery { analysisDao.deleteAll() } just Runs
 
-        viewModel.clearHistory()
-        advanceUntilIdle()
+            viewModel.clearHistory()
+            advanceUntilIdle()
 
-        coVerify(exactly = 1) { analysisDao.deleteAll() }
-    }
+            coVerify(exactly = 1) { analysisDao.deleteAll() }
+        }
 
     // ── Profile tests ──────────────────────────────────────────────────────────
 
     @Test
-    fun `updateProfile updates state and persists`() = runTest {
-        coEvery { profileDao.upsert(any()) } just Runs
+    fun `updateProfile updates state and persists`() =
+        runTest {
+            coEvery { profileDao.upsert(any()) } just Runs
 
-        val newProfile = TesterProfile(
-            firstName = "Test",
-            lastName = "Runner",
-            level = "Advanced",
-            weeklyMileageKm = 50.0
-        )
-        viewModel.updateProfile(newProfile)
-        advanceUntilIdle()
+            val newProfile =
+                TesterProfile(
+                    firstName = "Test",
+                    lastName = "Runner",
+                    level = "Advanced",
+                    weeklyMileageKm = 50.0,
+                )
+            viewModel.updateProfile(newProfile)
+            advanceUntilIdle()
 
-        assertEquals("Test Runner", viewModel.profile.displayName)
-        assertEquals("Advanced", viewModel.profile.level)
-        assertEquals(50.0, viewModel.profile.weeklyMileageKm, 0.001)
+            assertEquals("Test Runner", viewModel.profile.displayName)
+            assertEquals("Advanced", viewModel.profile.level)
+            assertEquals(50.0, viewModel.profile.weeklyMileageKm, 0.001)
 
-        coVerify(exactly = 1) { profileDao.upsert(any()) }
-    }
-
-    @Test
-    fun `loads profile from Room on init`() = runTest {
-        val storedProfile = TesterProfile(firstName = "Jane", level = "Intermediate")
-        val entity = RunnerProfileEntity(
-            id = 1,
-            userId = "local",
-            profileJson = Gson().toJson(storedProfile),
-            updatedAt = System.currentTimeMillis()
-        )
-
-        coEvery { profileDao.getByUser() } returns entity
-        coEvery { analysisDao.observeAll() } returns emptyFlow()
-
-        viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
-        advanceUntilIdle()
-
-        assertEquals("Jane", viewModel.profile.firstName)
-        assertEquals("Intermediate", viewModel.profile.level)
-    }
+            coVerify(exactly = 1) { profileDao.upsert(any()) }
+        }
 
     @Test
-    fun `profile defaults when Room returns null`() = runTest {
-        coEvery { profileDao.getByUser() } returns null
-        coEvery { analysisDao.observeAll() } returns emptyFlow()
+    fun `loads profile from Room on init`() =
+        runTest {
+            val storedProfile = TesterProfile(firstName = "Jane", level = "Intermediate")
+            val entity =
+                RunnerProfileEntity(
+                    id = 1,
+                    userId = "local",
+                    profileJson = Gson().toJson(storedProfile),
+                    updatedAt = System.currentTimeMillis(),
+                )
 
-        viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
-        advanceUntilIdle()
+            coEvery { profileDao.getByUser() } returns entity
+            coEvery { analysisDao.observeAll() } returns emptyFlow()
 
-        // Default TesterProfile values
-        assertEquals("Runner", viewModel.profile.displayName)
-        assertEquals("Beginner", viewModel.profile.level)
-        assertEquals(15.0, viewModel.profile.weeklyMileageKm, 0.001)
-    }
+            viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
+            advanceUntilIdle()
+
+            assertEquals("Jane", viewModel.profile.firstName)
+            assertEquals("Intermediate", viewModel.profile.level)
+        }
+
+    @Test
+    fun `profile defaults when Room returns null`() =
+        runTest {
+            coEvery { profileDao.getByUser() } returns null
+            coEvery { analysisDao.observeAll() } returns emptyFlow()
+
+            viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
+            advanceUntilIdle()
+
+            // Default TesterProfile values
+            assertEquals("Runner", viewModel.profile.displayName)
+            assertEquals("Beginner", viewModel.profile.level)
+            assertEquals(15.0, viewModel.profile.weeklyMileageKm, 0.001)
+        }
 }

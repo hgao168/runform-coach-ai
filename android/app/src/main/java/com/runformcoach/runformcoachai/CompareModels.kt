@@ -12,7 +12,7 @@ data class AthleteListItem(
     val event: String,
     val nationality: String,
     val achievement: String,
-    @SerializedName("photo_url") val photoUrl: String
+    @SerializedName("photo_url") val photoUrl: String,
 )
 
 /**
@@ -26,7 +26,7 @@ data class AthleteProfile(
     val nationality: String,
     val achievement: String,
     val bio: String,
-    @SerializedName("photo_url") val photoUrl: String
+    @SerializedName("photo_url") val photoUrl: String,
 )
 
 /**
@@ -44,7 +44,7 @@ data class MetricComparison(
     @SerializedName("athlete_value") val athleteValue: Double,
     val gap: Double,
     @SerializedName("gap_pct") val gapPct: Double,
-    val status: String  // "gap" | "on_par" | "ahead"
+    val status: String, // "gap" | "on_par" | "ahead"
 )
 
 /**
@@ -54,7 +54,7 @@ data class MetricComparison(
 data class CompareRequest(
     @SerializedName("user_metrics") val userMetrics: PoseMetrics,
     @SerializedName("athlete_id") val athleteId: String,
-    val language: String
+    val language: String,
 )
 
 /**
@@ -66,7 +66,7 @@ data class CompareResponse(
     val comparisons: List<MetricComparison>,
     @SerializedName("top_gaps") val topGaps: List<String>,
     @SerializedName("coaching_narrative") val coachingNarrative: String,
-    @SerializedName("overall_similarity_score") val overallSimilarityScore: Double
+    @SerializedName("overall_similarity_score") val overallSimilarityScore: Double,
 )
 
 /**
@@ -119,5 +119,5 @@ data class PoseMetrics(
     val notes: List<String> = emptyList(),
     @SerializedName("video_quality_score") val videoQualityScore: Double = 0.85,
     @SerializedName("pose_detection_rate") val poseDetectionRate: Double = 0.95,
-    @SerializedName("quality_notes") val qualityNotes: List<String> = emptyList()
+    @SerializedName("quality_notes") val qualityNotes: List<String> = emptyList(),
 )

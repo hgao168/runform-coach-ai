@@ -7,7 +7,6 @@ import android.os.StrictMode
 import android.os.Trace
 import android.util.Log
 import com.google.firebase.FirebaseApp
-import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import java.io.File
 
@@ -32,7 +31,6 @@ import java.io.File
  * ```
  */
 object StartupOptimizer {
-
     private const val TAG = "StartupOptimizer"
     private const val TRACE_APP_CREATE = "RunForm:app_onCreate"
     private const val TRACE_CRITICAL_INIT = "RunForm:critical_init"
@@ -68,23 +66,28 @@ object StartupOptimizer {
             // AOT-compiled code from baseline/cloud profiles.
             val packageName = application.packageName
             val profileDir = File("/data/misc/profiles/ref/$packageName")
-            val hasPrimaryProfile = profileDir.exists() &&
-                profileDir.listFiles()?.any { it.name == "primary.prof" } == true
+            val hasPrimaryProfile =
+                profileDir.exists() &&
+                    profileDir.listFiles()?.any { it.name == "primary.prof" } == true
 
             // Check if the app is running under benchmark by looking for the
             // Jetpack Benchmark argument.
-            val isBenchmark = application.packageName.contains(".benchmark") ||
-                try {
-                    Class.forName("androidx.benchmark.macro.CompilationMode")
-                    true
-                } catch (_: ClassNotFoundException) {
-                    false
-                }
+            val isBenchmark =
+                application.packageName.contains(".benchmark") ||
+                    try {
+                        Class.forName("androidx.benchmark.macro.CompilationMode")
+                        true
+                    } catch (_: ClassNotFoundException) {
+                        false
+                    }
 
             isProfileInstalled = hasPrimaryProfile || isBenchmark
 
-            Log.i(TAG, "Profile installed: $isProfileInstalled " +
-                "(hasPrimaryProfile=$hasPrimaryProfile, isBenchmark=$isBenchmark)")
+            Log.i(
+                TAG,
+                "Profile installed: $isProfileInstalled " +
+                    "(hasPrimaryProfile=$hasPrimaryProfile, isBenchmark=$isBenchmark)",
+            )
         } catch (e: Exception) {
             Log.w(TAG, "Profile detection failed", e)
             isProfileInstalled = false
@@ -110,24 +113,26 @@ object StartupOptimizer {
 
         // Thread policy: detect accidental disk I/O and network on main thread
         StrictMode.setThreadPolicy(
-            StrictMode.ThreadPolicy.Builder()
+            StrictMode.ThreadPolicy
+                .Builder()
                 .detectDiskReads()
                 .detectDiskWrites()
                 .detectNetwork()
-                .penaltyLog()          // log to logcat
-                .penaltyFlashScreen()  // flash border on screen (debug only)
-                .build()
+                .penaltyLog() // log to logcat
+                .penaltyFlashScreen() // flash border on screen (debug only)
+                .build(),
         )
 
         // VM policy: detect leaked SQLite cursors, unclosed resources, etc.
         StrictMode.setVmPolicy(
-            StrictMode.VmPolicy.Builder()
+            StrictMode.VmPolicy
+                .Builder()
                 .detectLeakedSqlLiteObjects()
                 .detectLeakedClosableObjects()
                 .detectActivityLeaks()
                 .detectLeakedRegistrationObjects()
                 .penaltyLog()
-                .build()
+                .build(),
         )
 
         Log.i(TAG, "StrictMode installed (debug build)")
@@ -153,8 +158,9 @@ object StartupOptimizer {
             // If the watchdog itself took too long to fire, the main thread
             // was busy — log a warning.
             if (elapsed > ANR_WATCHDOG_THRESHOLD_MS) {
-                val warning = "ANR_WATCHDOG: main thread blocked for ${elapsed}ms " +
-                    "(threshold=${ANR_WATCHDOG_THRESHOLD_MS}ms)"
+                val warning =
+                    "ANR_WATCHDOG: main thread blocked for ${elapsed}ms " +
+                        "(threshold=${ANR_WATCHDOG_THRESHOLD_MS}ms)"
                 Log.w(TAG, warning)
 
                 // Best-effort Crashlytics breadcrumb
@@ -176,8 +182,11 @@ object StartupOptimizer {
     fun installTraceSections() {
         // No explicit registration needed; android.os.Trace uses string-based sections.
         // We pre-load the section constants to ensure code paths are compiled.
-        Log.d(TAG, "Trace sections installed: " +
-            "$TRACE_APP_CREATE, $TRACE_CRITICAL_INIT, $TRACE_LAZY_INIT")
+        Log.d(
+            TAG,
+            "Trace sections installed: " +
+                "$TRACE_APP_CREATE, $TRACE_CRITICAL_INIT, $TRACE_LAZY_INIT",
+        )
     }
 
     // ── Main Entry ────────────────────────────────────────────────────────────
@@ -190,7 +199,7 @@ object StartupOptimizer {
      */
     fun onApplicationCreate(
         application: Application,
-        onCriticalInit: () -> Unit
+        onCriticalInit: () -> Unit,
     ) {
         appCreateStartMillis = System.currentTimeMillis()
 
@@ -267,7 +276,7 @@ object StartupOptimizer {
                 try {
                     FirebaseCrashlytics.getInstance().log(
                         "Cold start: ${totalStartupMs}ms " +
-                        "(profile=${isProfileInstalled})"
+                            "(profile=$isProfileInstalled)",
                     )
                 } catch (_: Exception) {
                     // Crashlytics might not be ready yet; this is best-effort
@@ -291,8 +300,11 @@ object StartupOptimizer {
      * Useful for logging intermediate milestones.
      */
     fun elapsedSinceAppCreate(): Long =
-        if (appCreateStartMillis == 0L) 0L
-        else System.currentTimeMillis() - appCreateStartMillis
+        if (appCreateStartMillis == 0L) {
+            0L
+        } else {
+            System.currentTimeMillis() - appCreateStartMillis
+        }
 
     // ── Utility: Debug build detection ──────────────────────────────────────
 
@@ -301,8 +313,8 @@ object StartupOptimizer {
      * Uses BuildConfig.DEBUG if available, otherwise falls back to
      * checking debuggable flag from ApplicationInfo.
      */
-    private fun isDebugBuild(): Boolean {
-        return try {
+    private fun isDebugBuild(): Boolean =
+        try {
             // Primary: check BuildConfig.DEBUG
             val buildConfigClass = Class.forName("com.runformcoach.runformcoachai.BuildConfig")
             val debugField = buildConfigClass.getField("DEBUG")
@@ -311,5 +323,4 @@ object StartupOptimizer {
             // BuildConfig not available; assume release
             false
         }
-    }
 }

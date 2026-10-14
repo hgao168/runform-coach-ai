@@ -6,13 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,9 +53,9 @@ import com.runformcoach.runformcoachai.R
  * so the caller can start the analysis flow.
  */
 @Composable
-fun LiveGuidanceRecorderScreen(
+fun liveGuidanceRecorderScreen(
     viewModel: LiveGuidanceViewModel = hiltViewModel(),
-    onDismiss: () -> Unit = {}
+    onDismiss: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -79,12 +75,11 @@ fun LiveGuidanceRecorderScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-
         // ── CameraX PreviewView ──────────────────────────────────────────────
         val previewView = remember { PreviewView(context) }
         AndroidView(
             factory = { previewView },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
         ) { pv ->
             pv.post {
                 viewModel.startCamera(pv)
@@ -103,7 +98,7 @@ fun LiveGuidanceRecorderScreen(
                     start = start,
                     end = end,
                     strokeWidth = 3.dp.toPx(),
-                    cap = StrokeCap.Round
+                    cap = StrokeCap.Round,
                 )
             }
             // Draw landmark dots at each line endpoint
@@ -114,7 +109,7 @@ fun LiveGuidanceRecorderScreen(
                         drawCircle(
                             color = AppColors.Mint.copy(alpha = 0.7f),
                             radius = 4.dp.toPx(),
-                            center = Offset(x * w, y * h)
+                            center = Offset(x * w, y * h),
                         )
                     }
                 }
@@ -127,46 +122,50 @@ fun LiveGuidanceRecorderScreen(
                 viewModel.reset()
                 onDismiss()
             },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(16.dp)
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.45f))
+            modifier =
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f)),
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = stringResource(R.string.guidance_close),
                 tint = Color.White,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(22.dp),
             )
         }
 
         // ── Guidance hint banner ─────────────────────────────────────────────
-        val hintText = when (guidanceHint) {
-            GuidanceHint.TOO_CLOSE -> stringResource(R.string.guidance_step_back)
-            GuidanceHint.TOO_FAR -> stringResource(R.string.guidance_move_closer)
-            GuidanceHint.FULL_BODY -> stringResource(R.string.guidance_ready)
-            GuidanceHint.NO_PERSON -> stringResource(R.string.guidance_in_frame)
-        }
-        val hintColor = when (guidanceHint) {
-            GuidanceHint.FULL_BODY -> AppColors.Mint
-            GuidanceHint.NO_PERSON -> AppColors.TextMuted
-            else -> AppColors.Orange
-        }
+        val hintText =
+            when (guidanceHint) {
+                GuidanceHint.TOO_CLOSE -> stringResource(R.string.guidance_step_back)
+                GuidanceHint.TOO_FAR -> stringResource(R.string.guidance_move_closer)
+                GuidanceHint.FULL_BODY -> stringResource(R.string.guidance_ready)
+                GuidanceHint.NO_PERSON -> stringResource(R.string.guidance_in_frame)
+            }
+        val hintColor =
+            when (guidanceHint) {
+                GuidanceHint.FULL_BODY -> AppColors.Mint
+                GuidanceHint.NO_PERSON -> AppColors.TextMuted
+                else -> AppColors.Orange
+            }
         Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 16.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Text(
                 text = hintText,
                 color = hintColor,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
             )
         }
 
@@ -176,26 +175,27 @@ fun LiveGuidanceRecorderScreen(
             val secs = elapsedSeconds % 60
             val timerText = "%02d:%02d".format(mins, secs)
             Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 60.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 60.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.FiberManualRecord,
                         contentDescription = null,
                         tint = AppColors.Red,
-                        modifier = Modifier.size(10.dp)
+                        modifier = Modifier.size(10.dp),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = timerText,
                         color = Color.White,
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -203,50 +203,54 @@ fun LiveGuidanceRecorderScreen(
 
         // ── Bottom bar: record button ────────────────────────────────────────
         Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 48.dp)
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 48.dp),
         ) {
             if (isRecording) {
                 // Stop button
                 Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(AppColors.Red)
-                        .clickable(
-                            onClick = { viewModel.stopRecording() },
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() }
-                        ),
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(AppColors.Red)
+                            .clickable(
+                                onClick = { viewModel.stopRecording() },
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
+                            ),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Stop,
                         contentDescription = stringResource(R.string.guidance_stop_recording),
                         tint = Color.White,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(32.dp),
                     )
                 }
             } else {
                 // Record button
                 Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(CircleShape)
-                        .border(4.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                        .clickable(
-                            onClick = { viewModel.toggleRecording() },
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() }
-                        ),
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier
+                            .size(76.dp)
+                            .clip(CircleShape)
+                            .border(4.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                            .clickable(
+                                onClick = { viewModel.toggleRecording() },
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
+                            ),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clip(CircleShape)
-                            .background(AppColors.Red)
+                        modifier =
+                            Modifier
+                                .size(58.dp)
+                                .clip(CircleShape)
+                                .background(AppColors.Red),
                     )
                 }
             }

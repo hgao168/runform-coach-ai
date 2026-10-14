@@ -21,31 +21,31 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object ApiModule {
-
     @Provides
     @Singleton
-    fun provideOkHttpClient(authInterceptor: AuthInterceptor): OkHttpClient {
-        return OkHttpClient.Builder()
+    fun provideOkHttpClient(authInterceptor: AuthInterceptor): OkHttpClient =
+        OkHttpClient
+            .Builder()
             .connectTimeout(120, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .writeTimeout(120, TimeUnit.SECONDS)
             .addInterceptor(authInterceptor)
-            .addInterceptor(HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BASIC
-            })
-            .build()
-    }
+            .addInterceptor(
+                HttpLoggingInterceptor().apply {
+                    level = HttpLoggingInterceptor.Level.BASIC
+                },
+            ).build()
 
     @Provides
     @Singleton
-    fun provideRunFormApi(okhttp: OkHttpClient): RunFormApi {
-        return Retrofit.Builder()
+    fun provideRunFormApi(okhttp: OkHttpClient): RunFormApi =
+        Retrofit
+            .Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
             .client(okhttp)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(RunFormApi::class.java)
-    }
 
     @Provides
     fun provideVideoPartFactory(): VideoPartFactory = VideoPartFactory
@@ -60,9 +60,7 @@ object VideoPartFactory {
         return MultipartBody.Part.createFormData("video", file.name, requestBody)
     }
 
-    fun buildModePart(mode: String): MultipartBody.Part =
-        MultipartBody.Part.createFormData("mode", mode)
+    fun buildModePart(mode: String): MultipartBody.Part = MultipartBody.Part.createFormData("mode", mode)
 
-    fun buildLanguagePart(language: String): MultipartBody.Part =
-        MultipartBody.Part.createFormData("language", language)
+    fun buildLanguagePart(language: String): MultipartBody.Part = MultipartBody.Part.createFormData("language", language)
 }

@@ -71,8 +71,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            RunFormTheme {
-                AppRoot()
+            runFormTheme {
+                appRoot()
             }
         }
     }
@@ -81,36 +81,36 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 @Suppress("FunctionName")
-fun AppRoot(vm: AppViewModel = hiltViewModel()) {
+fun appRoot(vm: AppViewModel = hiltViewModel()) {
     // ── Auth gate: show auth screens if not authenticated ──
     if (!vm.isAuthenticated) {
         var currentAuthScreen by remember { mutableStateOf(AuthScreen.LOGIN) }
 
-        AppBackground(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+        appBackground(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
             Box(Modifier.fillMaxSize()) {
                 when (currentAuthScreen) {
                     AuthScreen.LOGIN -> {
-                        LoginScreen(
+                        loginScreen(
                             vm = vm,
                             onNavigateToForgotPassword = { currentAuthScreen = AuthScreen.FORGOT_PASSWORD },
                             onNavigateToRegister = { currentAuthScreen = AuthScreen.REGISTER },
                         )
                     }
                     AuthScreen.REGISTER -> {
-                        RegisterScreen(
+                        registerScreen(
                             vm = vm,
-                            onRegisterSuccess = { /* isAuthenticated flips → AppRoot re-renders to main */ },
+                            onRegisterSuccess = { /* isAuthenticated flips → appRoot re-renders to main */ },
                             onNavigateToLogin = { currentAuthScreen = AuthScreen.LOGIN },
                         )
                     }
                     AuthScreen.FORGOT_PASSWORD -> {
-                        ForgotPasswordScreen(
+                        forgotPasswordScreen(
                             vm = vm,
                             onNavigateToLogin = { currentAuthScreen = AuthScreen.LOGIN },
                         )
                     }
                 }
-                AuthLanguageSelector(Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 12.dp))
+                authlanguageSelector(Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 12.dp))
             }
         }
         return
@@ -118,7 +118,7 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
 
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    AppBackground(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+    appBackground(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
         Scaffold(
             containerColor = Color.Transparent,
             bottomBar = {
@@ -162,11 +162,11 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
                         .padding(innerPadding),
             ) {
                 when (selectedTab) {
-                    0 -> AnalyzeScreen(vm)
-                    1 -> HistoryScreen(vm)
-                    2 -> PlanScreen(vm)
-                    3 -> ChallengeScreen()
-                    4 -> ProfileScreen(vm)
+                    0 -> analyzeScreen(vm)
+                    1 -> historyScreen(vm)
+                    2 -> planScreen(vm)
+                    3 -> challengeScreen()
+                    4 -> profileScreen(vm)
                 }
             }
         }
@@ -175,7 +175,7 @@ fun AppRoot(vm: AppViewModel = hiltViewModel()) {
 
 @Composable
 @Suppress("FunctionName")
-private fun AuthLanguageSelector(modifier: Modifier = Modifier) {
+private fun authlanguageSelector(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
     Box(modifier.testTag("auth_language_selector")) {

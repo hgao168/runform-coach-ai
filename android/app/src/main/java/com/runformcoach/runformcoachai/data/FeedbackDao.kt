@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FeedbackDao {
-
     /** Insert pending feedback; returns row ID. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: FeedbackEntity): Long

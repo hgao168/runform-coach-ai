@@ -93,35 +93,36 @@ private val TrunkLeanColor = ReplayViolet
  * @param onDismiss  Called when the user exits the screen.
  */
 @Composable
-fun RunSessionReplayScreen(
+fun runSessionReplayScreen(
     viewModel: RunSessionReplayViewModel = hiltViewModel(),
-    onDismiss: () -> Unit = {}
+    onDismiss: () -> Unit = {},
 ) {
     val listState by viewModel.listState.collectAsState()
     val detailState by viewModel.detailState.collectAsState()
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ReplayBg)
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(ReplayBg),
     ) {
         when {
             // Replay mode is active when detail is loading or loaded
             detailState is RunSessionDetailState.Loading ||
-            detailState is RunSessionDetailState.Success -> {
-                RunSessionReplayContent(
+                detailState is RunSessionDetailState.Success -> {
+                runSessionReplayContent(
                     viewModel = viewModel,
                     onBack = { viewModel.dismissDetail() },
-                    onDismiss = onDismiss
+                    onDismiss = onDismiss,
                 )
             }
             // List mode
             else -> {
-                SessionListContent(
+                sessionListContent(
                     listState = listState,
                     onSessionTap = { sessionId -> viewModel.selectSession(sessionId) },
                     onRefresh = { viewModel.loadSessionList() },
-                    onDismiss = onDismiss
+                    onDismiss = onDismiss,
                 )
             }
         }
@@ -133,40 +134,41 @@ fun RunSessionReplayScreen(
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun SessionListContent(
+private fun sessionListContent(
     listState: RunSessionListState,
     onSessionTap: (String) -> Unit,
     onRefresh: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         // ── Top bar ────────────────────────────────────────────────────────
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.replay_session_history),
                 color = Color.White,
                 fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onRefresh) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = stringResource(R.string.refresh),
-                        tint = ReplayTextSecondary
+                        tint = ReplayTextSecondary,
                     )
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Default.ArrowBack,
                         contentDescription = stringResource(R.string.close),
-                        tint = ReplayTextSecondary
+                        tint = ReplayTextSecondary,
                     )
                 }
             }
@@ -177,35 +179,35 @@ private fun SessionListContent(
             is RunSessionListState.Loading -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = stringResource(R.string.replay_loading_sessions),
                         color = ReplayTextSecondary,
-                        fontSize = 16.sp
+                        fontSize = 16.sp,
                     )
                 }
             }
             is RunSessionListState.Error -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
                             text = listState.message,
                             color = ReplayRed,
                             fontSize = 14.sp,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
                         )
                         Text(
                             text = stringResource(R.string.replay_tap_to_retry),
                             color = ReplayMint,
                             fontSize = 14.sp,
-                            modifier = Modifier.clickable { onRefresh() }
+                            modifier = Modifier.clickable { onRefresh() },
                         )
                     }
                 }
@@ -214,28 +216,28 @@ private fun SessionListContent(
                 if (listState.sessions.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DirectionsRun,
                                 contentDescription = null,
                                 tint = ReplayTextMuted,
-                                modifier = Modifier.size(64.dp)
+                                modifier = Modifier.size(64.dp),
                             )
                             Text(
                                 text = stringResource(R.string.replay_no_sessions),
                                 color = ReplayTextSecondary,
                                 fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
                             )
                             Text(
                                 text = stringResource(R.string.replay_no_sessions_hint),
                                 color = ReplayTextMuted,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
                             )
                         }
                     }
@@ -243,10 +245,10 @@ private fun SessionListContent(
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(listState.sessions, key = { it.id }) { session ->
-                            SessionSummaryCard(session = session, onTap = { onSessionTap(session.id) })
+                            sessionSummaryCard(session = session, onTap = { onSessionTap(session.id) })
                         }
                     }
                 }
@@ -258,52 +260,55 @@ private fun SessionListContent(
 // ── Session Summary Card ──────────────────────────────────────────────────────
 
 @Composable
-private fun SessionSummaryCard(
+private fun sessionSummaryCard(
     session: RunSessionSummary,
-    onTap: () -> Unit
+    onTap: () -> Unit,
 ) {
-    val dateStr = remember(session.createdAt) {
-        SimpleDateFormat("MMM d, yyyy  HH:mm", Locale.getDefault())
-            .format(Date(session.createdAt))
-    }
+    val dateStr =
+        remember(session.createdAt) {
+            SimpleDateFormat("MMM d, yyyy  HH:mm", Locale.getDefault())
+                .format(Date(session.createdAt))
+        }
     val durationMin = (session.durationSeconds / 60.0).roundToInt()
     val distKm = session.distanceKm
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ReplayCardSurface)
-            .border(0.5.dp, ReplayCardBorder, RoundedCornerShape(16.dp))
-            .clickable { onTap() }
-            .padding(16.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(ReplayCardSurface)
+                .border(0.5.dp, ReplayCardBorder, RoundedCornerShape(16.dp))
+                .clickable { onTap() }
+                .padding(16.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Date + duration header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = dateStr,
                     color = ReplayTextSecondary,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Duration badge
                     Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ReplayMint.copy(alpha = 0.15f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ReplayMint.copy(alpha = 0.15f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.replay_duration_min, durationMin),
                             color = ReplayMint,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.Monospace,
                         )
                     }
                 }
@@ -315,32 +320,32 @@ private fun SessionSummaryCard(
                     text = stringResource(R.string.replay_distance_km, distKm),
                     color = Color.White,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
                 )
             }
 
             // Metric row — 3 mini cards
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MiniMetricBadge(
+                miniMetricBadge(
                     label = stringResource(R.string.replay_cadence_short),
                     value = stringResource(id = R.string.replay_spm_format, session.avgCadenceSPM),
                     color = CadenceColor,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
-                MiniMetricBadge(
+                miniMetricBadge(
                     label = stringResource(R.string.replay_amplitude_short),
                     value = stringResource(id = R.string.replay_cm_format, session.avgAmplitudeCm),
                     color = AmplitudeColor,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
-                MiniMetricBadge(
+                miniMetricBadge(
                     label = stringResource(R.string.replay_gct_short),
                     value = stringResource(id = R.string.replay_ms_format, session.avgGCTMs),
                     color = GCTColor,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
             }
 
@@ -348,13 +353,13 @@ private fun SessionSummaryCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (session.promptCount > 0) {
                     Text(
                         text = stringResource(R.string.replay_prompt_count, session.promptCount),
                         color = ReplayTextMuted,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
                     )
                 } else {
                     Spacer(Modifier.width(1.dp))
@@ -363,7 +368,7 @@ private fun SessionSummaryCard(
                     text = stringResource(R.string.replay_tap_to_view),
                     color = ReplayMint,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }
@@ -371,26 +376,27 @@ private fun SessionSummaryCard(
 }
 
 @Composable
-private fun MiniMetricBadge(
+private fun miniMetricBadge(
     label: String,
     value: String,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(color.copy(alpha = 0.08f))
-            .border(0.5.dp, color.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(color.copy(alpha = 0.08f))
+                .border(0.5.dp, color.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = label,
             color = ReplayTextMuted,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp
+            letterSpacing = 0.5.sp,
         )
         Spacer(Modifier.height(2.dp))
         Text(
@@ -398,7 +404,7 @@ private fun MiniMetricBadge(
             color = color,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontFamily = FontFamily.Monospace,
         )
     }
 }
@@ -408,10 +414,10 @@ private fun MiniMetricBadge(
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun RunSessionReplayContent(
+private fun runSessionReplayContent(
     viewModel: RunSessionReplayViewModel,
     onBack: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     val detailState by viewModel.detailState.collectAsState()
     val playbackState by viewModel.playbackState.collectAsState()
@@ -420,31 +426,32 @@ private fun RunSessionReplayContent(
     Column(modifier = Modifier.fillMaxSize()) {
         // ── Top bar ────────────────────────────────────────────────────────
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.Default.ArrowBack,
                     contentDescription = stringResource(R.string.replay_back_to_list),
-                    tint = ReplayTextSecondary
+                    tint = ReplayTextSecondary,
                 )
             }
             Text(
                 text = stringResource(R.string.replay_title),
                 color = Color.White,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
             )
             IconButton(onClick = onDismiss) {
                 Icon(
                     imageVector = Icons.Default.Stop,
                     contentDescription = stringResource(R.string.close),
                     tint = ReplayTextSecondary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -453,25 +460,25 @@ private fun RunSessionReplayContent(
             is RunSessionDetailState.Loading -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = stringResource(R.string.replay_loading_detail),
                         color = ReplayTextSecondary,
-                        fontSize = 16.sp
+                        fontSize = 16.sp,
                     )
                 }
             }
             is RunSessionDetailState.Error -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = state.message,
                         color = ReplayRed,
                         fontSize = 14.sp,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -480,7 +487,7 @@ private fun RunSessionReplayContent(
                 val dataPoints = remember(session) { session.dataPoints }
                 val dp = dataPoints.getOrNull(currentIndex)
 
-                ReplayContent(
+                replayContent(
                     session = session,
                     currentDataPoint = dp,
                     currentIndex = currentIndex,
@@ -489,7 +496,7 @@ private fun RunSessionReplayContent(
                     onPlay = viewModel::play,
                     onPause = viewModel::pause,
                     onStop = viewModel::stopReplay,
-                    onSeek = viewModel::seekTo
+                    onSeek = viewModel::seekTo,
                 )
             }
             else -> {}
@@ -500,7 +507,7 @@ private fun RunSessionReplayContent(
 // ── Replay Main Content ───────────────────────────────────────────────────────
 
 @Composable
-private fun ReplayContent(
+private fun replayContent(
     session: RunSessionDetail,
     currentDataPoint: ReplayDataPoint?,
     currentIndex: Int,
@@ -509,7 +516,7 @@ private fun ReplayContent(
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onStop: () -> Unit,
-    onSeek: (Int) -> Unit
+    onSeek: (Int) -> Unit,
 ) {
     val dataPoints = remember(session) { session.dataPoints }
     val elapsedSec = currentDataPoint?.elapsedSeconds ?: 0.0
@@ -519,27 +526,27 @@ private fun ReplayContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // ── (1) Key Stat Cards Row ─────────────────────────────────────────
         item(key = "stats") {
-            KeyStatCards(session = session)
+            keystatCards(session = session)
         }
 
         // ── (2) Map Trace (Path) ──────────────────────────────────────────
         if (session.pathCoordinates.size >= 2) {
             item(key = "map") {
-                MapTraceCard(
+                mapTraceCard(
                     path = session.pathCoordinates,
                     currentIndex = currentIndex,
-                    totalPoints = session.pathCoordinates.size
+                    totalPoints = session.pathCoordinates.size,
                 )
             }
         }
 
         // ── (3) Playback Controls + Timer ──────────────────────────────────
         item(key = "controls") {
-            PlaybackControls(
+            playbackControls(
                 elapsedMins = mins,
                 elapsedSecs = secs,
                 totalDurationSec = session.durationSeconds,
@@ -549,24 +556,24 @@ private fun ReplayContent(
                 onPlay = onPlay,
                 onPause = onPause,
                 onStop = onStop,
-                onSeek = onSeek
+                onSeek = onSeek,
             )
         }
 
         // ── (4) Current Metric Display ────────────────────────────────────
         item(key = "current_metrics") {
             if (currentDataPoint != null) {
-                CurrentMetricCards(dataPoint = currentDataPoint)
+                currentmetricCards(dataPoint = currentDataPoint)
             }
         }
 
         // ── (5) Timeline Chart ─────────────────────────────────────────────
         if (dataPoints.size >= 2) {
             item(key = "timeline") {
-                TimelineChartCard(
+                timelineChartCard(
                     dataPoints = dataPoints,
                     currentIndex = currentIndex,
-                    coachPrompts = session.coachPrompts
+                    coachPrompts = session.coachPrompts,
                 )
             }
         }
@@ -574,9 +581,9 @@ private fun ReplayContent(
         // ── (6) Coach Prompt History ───────────────────────────────────────
         if (session.coachPrompts.isNotEmpty()) {
             item(key = "prompts") {
-                CoachPromptList(
+                coachPromptList(
                     prompts = session.coachPrompts,
-                    currentElapsed = elapsedSec
+                    currentElapsed = elapsedSec,
                 )
             }
         }
@@ -591,54 +598,55 @@ private fun ReplayContent(
 // ── (A) Key Stat Cards ────────────────────────────────────────────────────────
 
 @Composable
-private fun KeyStatCards(session: RunSessionDetail) {
+private fun keystatCards(session: RunSessionDetail) {
     val durationMin = (session.durationSeconds / 60.0).roundToInt()
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        StatCard(
+        statCard(
             label = stringResource(R.string.replay_duration_label),
             value = stringResource(R.string.replay_min_label, durationMin),
             color = ReplayMint,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
-        StatCard(
+        statCard(
             label = stringResource(R.string.replay_distance_label),
             value = stringResource(R.string.replay_km_label, session.distanceKm),
             color = ReplayCyan,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
-        StatCard(
+        statCard(
             label = stringResource(R.string.replay_avg_cadence_label),
             value = stringResource(id = R.string.replay_spm_format, session.avgCadenceSPM),
             color = CadenceColor,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
-        StatCard(
+        statCard(
             label = stringResource(R.string.replay_avg_amplitude_label),
             value = stringResource(id = R.string.replay_cm_format, session.avgAmplitudeCm),
             color = AmplitudeColor,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
     }
 }
 
 @Composable
-private fun StatCard(
+private fun statCard(
     label: String,
     value: String,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(color.copy(alpha = 0.08f))
-            .border(0.5.dp, color.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(color.copy(alpha = 0.08f))
+                .border(0.5.dp, color.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = label,
@@ -648,7 +656,7 @@ private fun StatCard(
             letterSpacing = 0.5.sp,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -657,7 +665,7 @@ private fun StatCard(
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
-            maxLines = 1
+            maxLines = 1,
         )
     }
 }
@@ -665,18 +673,19 @@ private fun StatCard(
 // ── (B) Map Trace Card ────────────────────────────────────────────────────────
 
 @Composable
-private fun MapTraceCard(
+private fun mapTraceCard(
     path: List<PathCoordinate>,
     currentIndex: Int,
-    totalPoints: Int
+    totalPoints: Int,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ReplayCardSurface)
-            .border(0.5.dp, ReplayCardBorder, RoundedCornerShape(16.dp))
-            .padding(12.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(ReplayCardSurface)
+                .border(0.5.dp, ReplayCardBorder, RoundedCornerShape(16.dp))
+                .padding(12.dp),
     ) {
         Column {
             Text(
@@ -685,14 +694,15 @@ private fun MapTraceCard(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 8.dp),
             )
             val progress = if (totalPoints > 1) currentIndex.toFloat() / (totalPoints - 1) else 0f
 
             Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(160.dp),
             ) {
                 if (path.size < 2) return@Canvas
 
@@ -719,13 +729,16 @@ private fun MapTraceCard(
                 val tracePath = Path()
                 path.forEachIndexed { i, coord ->
                     val pt = coordToPixel(coord)
-                    if (i == 0) tracePath.moveTo(pt.x, pt.y)
-                    else tracePath.lineTo(pt.x, pt.y)
+                    if (i == 0) {
+                        tracePath.moveTo(pt.x, pt.y)
+                    } else {
+                        tracePath.lineTo(pt.x, pt.y)
+                    }
                 }
                 drawPath(
                     path = tracePath,
                     color = ReplayMint.copy(alpha = 0.5f),
-                    style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
 
                 // Draw current position indicator
@@ -734,12 +747,12 @@ private fun MapTraceCard(
                     drawCircle(
                         color = ReplayMint,
                         radius = 7f,
-                        center = currentPt
+                        center = currentPt,
                     )
                     drawCircle(
                         color = Color.White,
                         radius = 3f,
-                        center = currentPt
+                        center = currentPt,
                     )
                 }
 
@@ -748,7 +761,7 @@ private fun MapTraceCard(
                 drawCircle(
                     color = ReplayCyan,
                     radius = 5f,
-                    center = startPt
+                    center = startPt,
                 )
 
                 // Draw end marker
@@ -756,7 +769,7 @@ private fun MapTraceCard(
                 drawCircle(
                     color = ReplayRed,
                     radius = 5f,
-                    center = endPt
+                    center = endPt,
                 )
             }
 
@@ -764,32 +777,36 @@ private fun MapTraceCard(
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                MapLegendDot(color = ReplayCyan, label = stringResource(R.string.replay_start))
+                mapLegendDot(color = ReplayCyan, label = stringResource(R.string.replay_start))
                 Spacer(Modifier.width(16.dp))
-                MapLegendDot(color = ReplayRed, label = stringResource(R.string.replay_end))
+                mapLegendDot(color = ReplayRed, label = stringResource(R.string.replay_end))
                 Spacer(Modifier.width(16.dp))
-                MapLegendDot(color = ReplayMint, label = stringResource(R.string.replay_you_are_here))
+                mapLegendDot(color = ReplayMint, label = stringResource(R.string.replay_you_are_here))
             }
         }
     }
 }
 
 @Composable
-private fun MapLegendDot(color: Color, label: String) {
+private fun mapLegendDot(
+    color: Color,
+    label: String,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(color)
+            modifier =
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(color),
         )
         Spacer(Modifier.width(4.dp))
         Text(
             text = label,
             color = ReplayTextMuted,
-            fontSize = 10.sp
+            fontSize = 10.sp,
         )
     }
 }
@@ -797,7 +814,7 @@ private fun MapLegendDot(color: Color, label: String) {
 // ── (C) Playback Controls ─────────────────────────────────────────────────────
 
 @Composable
-private fun PlaybackControls(
+private fun playbackControls(
     elapsedMins: Int,
     elapsedSecs: Int,
     totalDurationSec: Double,
@@ -807,31 +824,36 @@ private fun PlaybackControls(
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onStop: () -> Unit,
-    onSeek: (Int) -> Unit
+    onSeek: (Int) -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ReplayCardSurface)
-            .border(0.5.dp, ReplayCardBorder, RoundedCornerShape(16.dp))
-            .padding(16.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(ReplayCardSurface)
+                .border(0.5.dp, ReplayCardBorder, RoundedCornerShape(16.dp))
+                .padding(16.dp),
     ) {
         Column {
             // Timer display
             val totalMins = (totalDurationSec / 60).toInt()
             val totalSecs = (totalDurationSec % 60).toInt()
             Text(
-                text = stringResource(
-                    R.string.replay_timer_format,
-                    elapsedMins, elapsedSecs, totalMins, totalSecs
-                ),
+                text =
+                    stringResource(
+                        R.string.replay_timer_format,
+                        elapsedMins,
+                        elapsedSecs,
+                        totalMins,
+                        totalSecs,
+                    ),
                 color = Color.White,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
             )
 
             Spacer(Modifier.height(8.dp))
@@ -843,11 +865,12 @@ private fun PlaybackControls(
                     onValueChange = { onSeek(it.roundToInt()) },
                     valueRange = 0f..(totalPoints - 1).toFloat(),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = SliderDefaults.colors(
-                        thumbColor = ReplayMint,
-                        activeTrackColor = ReplayMint,
-                        inactiveTrackColor = ReplayMint.copy(alpha = 0.2f)
-                    )
+                    colors =
+                        SliderDefaults.colors(
+                            thumbColor = ReplayMint,
+                            activeTrackColor = ReplayMint,
+                            inactiveTrackColor = ReplayMint.copy(alpha = 0.2f),
+                        ),
                 )
             }
 
@@ -857,7 +880,7 @@ private fun PlaybackControls(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Stop button
                 IconButton(onClick = onStop) {
@@ -865,7 +888,7 @@ private fun PlaybackControls(
                         imageVector = Icons.Default.Stop,
                         contentDescription = stringResource(R.string.replay_stop),
                         tint = ReplayRed,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(32.dp),
                     )
                 }
 
@@ -879,7 +902,7 @@ private fun PlaybackControls(
                                 imageVector = Icons.Default.Pause,
                                 contentDescription = stringResource(R.string.replay_pause),
                                 tint = ReplayMint,
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(40.dp),
                             )
                         }
                     }
@@ -889,7 +912,7 @@ private fun PlaybackControls(
                                 imageVector = Icons.Default.PlayArrow,
                                 contentDescription = stringResource(R.string.replay_play),
                                 tint = ReplayMint,
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(40.dp),
                             )
                         }
                     }
@@ -902,59 +925,60 @@ private fun PlaybackControls(
 // ── (D) Current Metric Cards ──────────────────────────────────────────────────
 
 @Composable
-private fun CurrentMetricCards(dataPoint: ReplayDataPoint) {
+private fun currentmetricCards(dataPoint: ReplayDataPoint) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        LiveMetricCard(
+        livemetricCard(
             label = stringResource(R.string.replay_cadence_short),
             value = stringResource(id = R.string.replay_spm_format, dataPoint.cadenceSPM),
             color = CadenceColor,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
-        LiveMetricCard(
+        livemetricCard(
             label = stringResource(R.string.replay_amplitude_short),
             value = stringResource(id = R.string.replay_cm_format, dataPoint.amplitudeCm),
             color = AmplitudeColor,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
-        LiveMetricCard(
+        livemetricCard(
             label = stringResource(R.string.replay_gct_short),
             value = stringResource(id = R.string.replay_ms_format, dataPoint.gctMs),
             color = GCTColor,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
-        LiveMetricCard(
+        livemetricCard(
             label = stringResource(R.string.replay_trunk_lean_short),
             value = stringResource(id = R.string.replay_deg_format, dataPoint.trunkLeanDeg),
             color = TrunkLeanColor,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
     }
 }
 
 @Composable
-private fun LiveMetricCard(
+private fun livemetricCard(
     label: String,
     value: String,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(color.copy(alpha = 0.10f))
-            .border(0.5.dp, color.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 6.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(color.copy(alpha = 0.10f))
+                .border(0.5.dp, color.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = label,
             color = ReplayTextMuted,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp
+            letterSpacing = 0.5.sp,
         )
         Spacer(Modifier.height(2.dp))
         Text(
@@ -962,7 +986,7 @@ private fun LiveMetricCard(
             color = color,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontFamily = FontFamily.Monospace,
         )
     }
 }
@@ -970,18 +994,19 @@ private fun LiveMetricCard(
 // ── (E) Timeline Chart ────────────────────────────────────────────────────────
 
 @Composable
-private fun TimelineChartCard(
+private fun timelineChartCard(
     dataPoints: List<ReplayDataPoint>,
     currentIndex: Int,
-    coachPrompts: List<SessionCoachPrompt>
+    coachPrompts: List<SessionCoachPrompt>,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ReplayCardSurface)
-            .border(0.5.dp, ReplayCardBorder, RoundedCornerShape(16.dp))
-            .padding(12.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(ReplayCardSurface)
+                .border(0.5.dp, ReplayCardBorder, RoundedCornerShape(16.dp))
+                .padding(12.dp),
     ) {
         Column {
             Text(
@@ -990,25 +1015,26 @@ private fun TimelineChartCard(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 8.dp),
             )
 
             // Legend
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                ChartLegendDot(color = CadenceColor, label = stringResource(R.string.replay_cadence_short))
-                ChartLegendDot(color = AmplitudeColor, label = stringResource(R.string.replay_amplitude_short))
-                ChartLegendDot(color = GCTColor, label = stringResource(R.string.replay_gct_short))
+                chartLegendDot(color = CadenceColor, label = stringResource(R.string.replay_cadence_short))
+                chartLegendDot(color = AmplitudeColor, label = stringResource(R.string.replay_amplitude_short))
+                chartLegendDot(color = GCTColor, label = stringResource(R.string.replay_gct_short))
             }
 
             Spacer(Modifier.height(6.dp))
 
             Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
             ) {
                 if (dataPoints.size < 2) return@Canvas
 
@@ -1035,10 +1061,12 @@ private fun TimelineChartCard(
                     val range = (cadenceMax - cadenceMin).let { if (it < 1) 1.0 else it }
                     return paddingTop + chartH * (1f - ((value - cadenceMin) / range)).toFloat()
                 }
+
                 fun normalizeToAmplitudeRange(value: Double): Float {
                     val range = (amplitudeMax - amplitudeMin).let { if (it < 0.1) 0.1 else it }
                     return paddingTop + chartH * (1f - ((value - amplitudeMin) / range)).toFloat()
                 }
+
                 fun normalizeToGCTRange(value: Double): Float {
                     val range = (gctMax - gctMin).let { if (it < 1) 1.0 else it }
                     return paddingTop + chartH * (1f - ((value - gctMin) / range)).toFloat()
@@ -1047,14 +1075,19 @@ private fun TimelineChartCard(
                 val stepX = if (dataPoints.size > 1) chartW / (dataPoints.size - 1) else 0f
 
                 // Draw grid lines
-                val gridPaint = android.graphics.Paint().apply {
-                    color = android.graphics.Color.parseColor("#20FFFFFF")
-                    strokeWidth = 1f
-                }
+                val gridPaint =
+                    android.graphics.Paint().apply {
+                        color = android.graphics.Color.parseColor("#20FFFFFF")
+                        strokeWidth = 1f
+                    }
                 for (i in 0..4) {
                     val y = paddingTop + (chartH * i / 4f)
                     drawContext.canvas.nativeCanvas.drawLine(
-                        paddingLeft, y, paddingLeft + chartW, y, gridPaint
+                        paddingLeft,
+                        y,
+                        paddingLeft + chartW,
+                        y,
+                        gridPaint,
                     )
                 }
 
@@ -1068,7 +1101,7 @@ private fun TimelineChartCard(
                 drawPath(
                     path = cadencePath,
                     color = CadenceColor.copy(alpha = 0.7f),
-                    style = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
 
                 // Amplitude line
@@ -1081,7 +1114,7 @@ private fun TimelineChartCard(
                 drawPath(
                     path = amplitudePath,
                     color = AmplitudeColor.copy(alpha = 0.7f),
-                    style = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
 
                 // GCT line
@@ -1094,12 +1127,13 @@ private fun TimelineChartCard(
                 drawPath(
                     path = gctPath,
                     color = GCTColor.copy(alpha = 0.7f),
-                    style = Stroke(
-                        width = 2f,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 4f), 0f)
-                    )
+                    style =
+                        Stroke(
+                            width = 2f,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 4f), 0f),
+                        ),
                 )
 
                 // Draw current time cursor
@@ -1110,16 +1144,17 @@ private fun TimelineChartCard(
                         start = Offset(cursorX, paddingTop),
                         end = Offset(cursorX, paddingTop + chartH),
                         strokeWidth = 2f,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f)
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f),
                     )
                 }
 
                 // Draw coach prompt markers on timeline
-                val promptPaint = android.graphics.Paint().apply {
-                    color = android.graphics.Color.parseColor("#FFFF9E38")
-                    textSize = 14f
-                    isAntiAlias = true
-                }
+                val promptPaint =
+                    android.graphics.Paint().apply {
+                        color = android.graphics.Color.parseColor("#FFFF9E38")
+                        textSize = 14f
+                        isAntiAlias = true
+                    }
                 val totalSec = dataPoints.lastOrNull()?.elapsedSeconds ?: 0.0
                 coachPrompts.forEach { prompt ->
                     if (totalSec > 0) {
@@ -1128,14 +1163,14 @@ private fun TimelineChartCard(
                         drawCircle(
                             color = ReplayOrange,
                             radius = 4f,
-                            center = Offset(px, paddingTop + chartH - 6f)
+                            center = Offset(px, paddingTop + chartH - 6f),
                         )
                         // Small label
                         drawContext.canvas.nativeCanvas.drawText(
                             "💬",
                             px - 8f,
                             paddingTop + chartH - 10f,
-                            promptPaint
+                            promptPaint,
                         )
                     }
                 }
@@ -1145,19 +1180,23 @@ private fun TimelineChartCard(
 }
 
 @Composable
-private fun ChartLegendDot(color: Color, label: String) {
+private fun chartLegendDot(
+    color: Color,
+    label: String,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(color)
+            modifier =
+                Modifier
+                    .size(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color),
         )
         Spacer(Modifier.width(4.dp))
         Text(
             text = label,
             color = ReplayTextSecondary,
-            fontSize = 10.sp
+            fontSize = 10.sp,
         )
     }
 }
@@ -1165,17 +1204,18 @@ private fun ChartLegendDot(color: Color, label: String) {
 // ── (F) Coach Prompt List ─────────────────────────────────────────────────────
 
 @Composable
-private fun CoachPromptList(
+private fun coachPromptList(
     prompts: List<SessionCoachPrompt>,
-    currentElapsed: Double
+    currentElapsed: Double,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ReplayCardSurface)
-            .border(0.5.dp, ReplayCardBorder, RoundedCornerShape(16.dp))
-            .padding(12.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(ReplayCardSurface)
+                .border(0.5.dp, ReplayCardBorder, RoundedCornerShape(16.dp))
+                .padding(12.dp),
     ) {
         Column {
             Text(
@@ -1184,7 +1224,7 @@ private fun CoachPromptList(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 8.dp),
             )
 
             prompts.forEach { prompt ->
@@ -1195,27 +1235,31 @@ private fun CoachPromptList(
                 val promptSec = elapsedTotal % 60
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.Top
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
                     // Time badge
                     Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(
-                                if (isPast) ReplayOrange.copy(alpha = 0.15f)
-                                else ReplayTextMuted.copy(alpha = 0.1f)
-                            )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (isPast) {
+                                        ReplayOrange.copy(alpha = 0.15f)
+                                    } else {
+                                        ReplayTextMuted.copy(alpha = 0.1f)
+                                    },
+                                ).padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.replay_time_min_sec, promptMin, promptSec),
                             color = if (isPast) ReplayOrange.copy(alpha = alpha) else ReplayTextMuted,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -1224,7 +1268,7 @@ private fun CoachPromptList(
                         color = Color.White.copy(alpha = alpha),
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }

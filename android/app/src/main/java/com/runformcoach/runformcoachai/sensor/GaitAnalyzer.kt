@@ -1,7 +1,5 @@
 package com.runformcoach.runformcoachai.sensor
 
-import android.util.Log
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +24,7 @@ data class GaitSnapshot(
     val groundContactTimeMs: Double = 0.0,
     val trunkLeanDegrees: Double = 0.0,
     val cadenceSPM: Double = 0.0,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
 )
 
 /**
@@ -35,7 +33,7 @@ data class GaitSnapshot(
 data class VerticalOscillationStats(
     val mean: Double,
     val stdDev: Double,
-    val trend: Double
+    val trend: Double,
 )
 
 // ── GaitAnalyzer ─────────────────────────────────────────────────────────────
@@ -63,15 +61,17 @@ class GaitAnalyzer(
     /** 分析窗口时长 (秒)，限制 3–10。 */
     windowSeconds: Double = 5.0,
     /** 假定采样率 (Hz) —— 用于积分时间步长。 */
-    val samplingRate: Double = 60.0
+    val samplingRate: Double = 60.0,
 ) {
     companion object {
         private const val TAG = "GaitAnalyzer"
         private const val GRAVITY_THRESHOLD = 0.85
+
         /** 每次发射快照的最小间隔 (秒)。 */
         private const val EMIT_THROTTLE_SEC = 1.0
+
         /** 速度积分器衰减周期 (约每 30 秒样本数)。 */
-        private const val VELOCITY_DECAY_PERIOD_SAMPLES = 1800  // 30s * 60 Hz
+        private const val VELOCITY_DECAY_PERIOD_SAMPLES = 1800 // 30s * 60 Hz
     }
 
     /** 分析窗口时长 (秒)。 */
@@ -80,7 +80,7 @@ class GaitAnalyzer(
     // ── 公开状态 ──────────────────────────────────────────────────────────────
     private val _currentSnapshot = MutableStateFlow<GaitSnapshot?>(null)
 
-    /// Latest cadence SPM, injected by RunSessionManager from CadenceDetector.
+    // / Latest cadence SPM, injected by RunSessionManager from CadenceDetector.
     @Volatile var latestCadenceSPM: Double = 0.0
     val currentSnapshot: StateFlow<GaitSnapshot?> = _currentSnapshot.asStateFlow()
 
@@ -213,9 +213,12 @@ class GaitAnalyzer(
             val meanPos = positionZHistory.sum() / positionZHistory.size
             val stdPos = stdDev(positionZHistory)
             val trend = computeTrend(positionZHistory)
-            _verticalOscillationStats.value = VerticalOscillationStats(
-                mean = meanPos, stdDev = stdPos, trend = trend
-            )
+            _verticalOscillationStats.value =
+                VerticalOscillationStats(
+                    mean = meanPos,
+                    stdDev = stdPos,
+                    trend = trend,
+                )
         }
 
         // 定期衰减速度积分器，防止长时间运行中漂移无限增长
@@ -232,13 +235,14 @@ class GaitAnalyzer(
         }
         lastSnapshotEmitTime = now
 
-        val snapshot = GaitSnapshot(
-            verticalOscillationCm = vertOscCm,
-            groundContactTimeMs = gctEstimate,
-            trunkLeanDegrees = trunkLeanDeg,
-            cadenceSPM = latestCadenceSPM,
-            timestamp = now
-        )
+        val snapshot =
+            GaitSnapshot(
+                verticalOscillationCm = vertOscCm,
+                groundContactTimeMs = gctEstimate,
+                trunkLeanDegrees = trunkLeanDeg,
+                cadenceSPM = latestCadenceSPM,
+                timestamp = now,
+            )
         _currentSnapshot.value = snapshot
     }
 
@@ -283,7 +287,10 @@ class GaitAnalyzer(
     }
 
     /** 对历史序列最后值的指数移动平均。 */
-    private fun exponentialSmoothLast(history: List<Double>, alpha: Double): Double {
+    private fun exponentialSmoothLast(
+        history: List<Double>,
+        alpha: Double,
+    ): Double {
         if (history.isEmpty()) return 0.0
         if (history.size == 1) return history[0]
         val latest = history.last()
@@ -310,7 +317,9 @@ class GaitAnalyzer(
         return sqrt(variance)
     }
 
-    private fun clamp(value: Double, min: Double, max: Double): Double {
-        return value.coerceIn(min, max)
-    }
+    private fun clamp(
+        value: Double,
+        min: Double,
+        max: Double,
+    ): Double = value.coerceIn(min, max)
 }

@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ProfileDao {
-
     /** Upsert: keep only one profile row per userId. */
     @androidx.room.Transaction
     suspend fun upsert(entity: RunnerProfileEntity) {

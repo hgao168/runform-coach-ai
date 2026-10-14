@@ -19,8 +19,9 @@ import kotlin.concurrent.write
  * val snapshot: List<SensorFrame> = buffer.getAll()
  * ```
  */
-class RingBuffer<T>(val capacity: Int) {
-
+class RingBuffer<T>(
+    val capacity: Int,
+) {
     init {
         require(capacity > 0) { "容量必须大于 0，实际: $capacity" }
     }

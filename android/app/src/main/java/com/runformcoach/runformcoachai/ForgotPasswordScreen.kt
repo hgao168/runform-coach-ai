@@ -3,7 +3,6 @@ package com.runformcoach.runformcoachai
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,13 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.stringResource
 
 /**
  * Forgot-password screen — email-based password reset.
@@ -63,9 +62,9 @@ import androidx.compose.ui.res.stringResource
  * @param onNavigateToLogin Called when user taps "返回登录".
  */
 @Composable
-fun ForgotPasswordScreen(
+fun forgotPasswordScreen(
     vm: AppViewModel,
-    onNavigateToLogin: () -> Unit
+    onNavigateToLogin: () -> Unit,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
@@ -86,22 +85,24 @@ fun ForgotPasswordScreen(
         if (localError != null) localError = null
     }
 
-    val textFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = AppColors.Mint,
-        unfocusedBorderColor = AppColors.Border,
-        focusedTextColor = Color.White,
-        unfocusedTextColor = Color.White,
-        cursorColor = AppColors.Mint,
-        focusedLabelColor = AppColors.Mint,
-        unfocusedLabelColor = AppColors.TextSecondary
-    )
+    val textFieldColors =
+        OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = AppColors.Mint,
+            unfocusedBorderColor = AppColors.Border,
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            cursorColor = AppColors.Mint,
+            focusedLabelColor = AppColors.Mint,
+            unfocusedLabelColor = AppColors.TextSecondary,
+        )
 
-    AppBackground {
+    appBackground {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(48.dp))
 
@@ -111,42 +112,41 @@ fun ForgotPasswordScreen(
                 color = AppColors.Mint,
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp
+                letterSpacing = 2.sp,
             )
             Text(
                 text = stringResource(R.string.app_tagline),
                 color = AppColors.TextSecondary,
-                fontSize = 16.sp
+                fontSize = 16.sp,
             )
 
             Spacer(Modifier.height(32.dp))
 
             // ── Forgot-password card ─────────────────────────────────────────
-            GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            glassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-
                     when {
                         // ── Success state ────────────────────────────────────
                         isSuccess -> {
-                            SuccessContent(
+                            successContent(
                                 email = email.trim().lowercase(),
                                 onBackToLogin = {
                                     vm.resetForgotPasswordState()
                                     onNavigateToLogin()
-                                }
+                                },
                             )
                         }
 
                         // ── Form state ───────────────────────────────────────
                         else -> {
-                            SectionTitle(stringResource(R.string.forgot_password_title))
+                            sectionTitle(stringResource(R.string.forgot_password_title))
 
                             // Instructional text
                             Text(
                                 text = stringResource(R.string.forgot_password_instruction),
                                 color = AppColors.TextSecondary,
                                 fontSize = 14.sp,
-                                lineHeight = 20.sp
+                                lineHeight = 20.sp,
                             )
 
                             // Email input
@@ -159,29 +159,31 @@ fun ForgotPasswordScreen(
                                 leadingIcon = {
                                     Icon(Icons.Default.Email, contentDescription = null, tint = AppColors.Mint)
                                 },
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Email,
-                                    imeAction = ImeAction.Done
-                                ),
+                                keyboardOptions =
+                                    KeyboardOptions(
+                                        keyboardType = KeyboardType.Email,
+                                        imeAction = ImeAction.Done,
+                                    ),
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = textFieldColors,
-                                enabled = !isLoading
+                                enabled = !isLoading,
                             )
 
                             // Error message (from VM or local validation)
-                            val displayError = (state as? ForgotPasswordState.Error)?.message
-                                ?: localError
+                            val displayError =
+                                (state as? ForgotPasswordState.Error)?.message
+                                    ?: localError
                             AnimatedVisibility(
                                 visible = displayError != null,
                                 enter = fadeIn(),
-                                exit = fadeOut()
+                                exit = fadeOut(),
                             ) {
                                 Text(
                                     text = displayError ?: "",
                                     color = AppColors.Red,
                                     fontSize = 13.sp,
                                     modifier = Modifier.fillMaxWidth(),
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
                                 )
                             }
 
@@ -204,19 +206,20 @@ fun ForgotPasswordScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                                 shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = AppColors.Mint,
-                                    contentColor = Color.Black,
-                                    disabledContainerColor = AppColors.Mint.copy(alpha = 0.4f),
-                                    disabledContentColor = Color.Black.copy(alpha = 0.5f)
-                                ),
-                                enabled = !isLoading
+                                colors =
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = AppColors.Mint,
+                                        contentColor = Color.Black,
+                                        disabledContainerColor = AppColors.Mint.copy(alpha = 0.4f),
+                                        disabledContentColor = Color.Black.copy(alpha = 0.5f),
+                                    ),
+                                enabled = !isLoading,
                             ) {
                                 if (isLoading) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(22.dp),
                                         color = Color.Black,
-                                        strokeWidth = 2.dp
+                                        strokeWidth = 2.dp,
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(stringResource(R.string.sending), fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -234,7 +237,7 @@ fun ForgotPasswordScreen(
                 Spacer(Modifier.height(20.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.Center
+                    horizontalArrangement = Arrangement.Center,
                 ) {
                     TextButton(onClick = {
                         vm.resetForgotPasswordState()
@@ -244,14 +247,14 @@ fun ForgotPasswordScreen(
                             Icons.Default.ArrowBack,
                             contentDescription = null,
                             tint = AppColors.Mint,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.back_to_login),
                             color = AppColors.Mint,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -265,25 +268,25 @@ fun ForgotPasswordScreen(
 // ── Success State ──────────────────────────────────────────────────────────────
 
 /**
- * Rendered inside [GlassCard] when the reset-password API returns success.
+ * Rendered inside [glassCard] when the reset-password API returns success.
  * Shows a confirmation icon, message, and a back-to-login button.
  */
 @Composable
-private fun SuccessContent(
+private fun successContent(
     email: String,
-    onBackToLogin: () -> Unit
+    onBackToLogin: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // ── Success icon ────────────────────────────────────────────────────
         Icon(
             Icons.Default.CheckCircle,
             contentDescription = stringResource(R.string.success),
             tint = AppColors.Mint,
-            modifier = Modifier.size(56.dp)
+            modifier = Modifier.size(56.dp),
         )
 
         // ── Title ───────────────────────────────────────────────────────────
@@ -291,7 +294,7 @@ private fun SuccessContent(
             text = stringResource(R.string.reset_email_sent),
             color = Color.White,
             fontSize = 20.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
 
         // ── Guidance text ───────────────────────────────────────────────────
@@ -300,7 +303,7 @@ private fun SuccessContent(
             color = AppColors.Mint,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
 
         // ── Detail ──────────────────────────────────────────────────────────
@@ -309,7 +312,7 @@ private fun SuccessContent(
             color = AppColors.TextSecondary,
             fontSize = 14.sp,
             textAlign = TextAlign.Center,
-            lineHeight = 22.sp
+            lineHeight = 22.sp,
         )
 
         // ── Back to login button ────────────────────────────────────────────
@@ -318,10 +321,11 @@ private fun SuccessContent(
             onClick = onBackToLogin,
             modifier = Modifier.fillMaxWidth().height(48.dp),
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = AppColors.Mint,
-                contentColor = Color.Black
-            )
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = AppColors.Mint,
+                    contentColor = Color.Black,
+                ),
         ) {
             Text(stringResource(R.string.back_to_login), fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }

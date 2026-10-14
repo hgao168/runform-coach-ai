@@ -37,7 +37,6 @@ import kotlinx.coroutines.launch
  * ```
  */
 class SensorService : Service() {
-
     companion object {
         private const val TAG = "SensorService"
         const val CHANNEL_ID = "runform_running"
@@ -78,7 +77,11 @@ class SensorService : Service() {
         sensorCaptureManager = SensorCaptureManager(this)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
         Log.d(TAG, "onStartCommand flags=$flags startId=$startId")
 
         startForeground(NOTIFICATION_ID, buildNotification())
@@ -86,13 +89,15 @@ class SensorService : Service() {
         sensorCaptureManager.start()
 
         // 将传感器数据持续推入环形缓冲区
-        collectJob = serviceScope.launch {
-            sensorCaptureManager.sensorFrames()
-                .catch { e -> Log.e(TAG, "传感器 Flow 异常", e) }
-                .collect { frame ->
-                    ringBuffer.add(frame)
-                }
-        }
+        collectJob =
+            serviceScope.launch {
+                sensorCaptureManager
+                    .sensorFrames()
+                    .catch { e -> Log.e(TAG, "传感器 Flow 异常", e) }
+                    .collect { frame ->
+                        ringBuffer.add(frame)
+                    }
+            }
 
         return START_STICKY
     }
@@ -112,33 +117,36 @@ class SensorService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_LOW  // 低优先级，不发出声音
-            ).apply {
-                description = "RunForm 跑步姿态分析后台采集通知"
-                setShowBadge(false)
-            }
+            val channel =
+                NotificationChannel(
+                    CHANNEL_ID,
+                    CHANNEL_NAME,
+                    NotificationManager.IMPORTANCE_LOW, // 低优先级，不发出声音
+                ).apply {
+                    description = "RunForm 跑步姿态分析后台采集通知"
+                    setShowBadge(false)
+                }
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
         }
     }
 
     private fun buildNotification(): Notification {
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val pendingIntent =
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        return NotificationCompat
+            .Builder(this, CHANNEL_ID)
             .setContentTitle("RunForm Injury Prevention Coach")
             .setContentText("正在采集跑步姿态数据…")
-            .setSmallIcon(android.R.drawable.ic_menu_compass)  // 占位图标
+            .setSmallIcon(android.R.drawable.ic_menu_compass) // 占位图标
             .setContentIntent(pendingIntent)
-            .setOngoing(true)               // 不可滑动删除
+            .setOngoing(true) // 不可滑动删除
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }

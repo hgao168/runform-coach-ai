@@ -11,21 +11,21 @@ data class AnalysisResponse(
     val metrics: List<Metric>,
     val issues: List<Issue>,
     @SerializedName("video_quality_score") val videoQualityScore: Double?,
-    @SerializedName("quality_notes") val qualityNotes: List<String> = emptyList()
+    @SerializedName("quality_notes") val qualityNotes: List<String> = emptyList(),
 )
 
 data class Metric(
     val name: String,
     val score: Double,
     val status: String,
-    val explanation: String
+    val explanation: String,
 )
 
 data class Issue(
     val title: String,
     val severity: String,
     val explanation: String,
-    @SerializedName("recommended_exercises") val recommendedExercises: List<Exercise>
+    @SerializedName("recommended_exercises") val recommendedExercises: List<Exercise>,
 )
 
 data class Exercise(
@@ -34,7 +34,7 @@ data class Exercise(
     val sets: Int,
     val reps: String,
     @SerializedName("frequency_per_week") val frequencyPerWeek: Int,
-    val reason: String
+    val reason: String,
 )
 
 // ── Profile ───────────────────────────────────────────────────────────────────
@@ -55,7 +55,7 @@ data class TesterProfile(
     var shoeSizeEU: Int = 42,
     var legLengthCm: Double = 85.0,
     var shoeBrand: String = "",
-    var shoeModel: String = ""
+    var shoeModel: String = "",
 ) {
     val displayName: String
         get() {
@@ -69,12 +69,20 @@ data class TesterProfile(
 
     companion object {
         /** Convert EU shoe size to US men's. */
-        fun euToUS(eu: Int): Double = if (eu <= 37) (eu - 33).toDouble()
-            else (eu - 33.5).toDouble()
+        fun euToUS(eu: Int): Double =
+            if (eu <= 37) {
+                (eu - 33).toDouble()
+            } else {
+                (eu - 33.5).toDouble()
+            }
 
         /** Convert EU shoe size to UK men's. */
-        fun euToUK(eu: Int): Double = if (eu <= 37) (eu - 34).toDouble()
-            else (eu - 34.5).toDouble()
+        fun euToUK(eu: Int): Double =
+            if (eu <= 37) {
+                (eu - 34).toDouble()
+            } else {
+                (eu - 34.5).toDouble()
+            }
 
         /** Convert US shoe size back to EU. */
         fun usToEU(us: Double): Int = (us + 33.5).roundToInt()
@@ -93,7 +101,7 @@ data class FormIssueContext(
     val title: String,
     val severity: String = "Medium",
     val explanation: String = "",
-    @SerializedName("exercise_names") val exerciseNames: List<String> = emptyList()
+    @SerializedName("exercise_names") val exerciseNames: List<String> = emptyList(),
 )
 
 data class TrainingPlanRequest(
@@ -112,7 +120,7 @@ data class TrainingPlanRequest(
     @SerializedName("include_marathon_block") val includeMarathonBlock: Boolean = false,
     @SerializedName("include_race_block") val includeRaceBlock: Boolean = false,
     @SerializedName("training_level") val trainingLevel: String? = null,
-    @SerializedName("plan_duration_weeks") val planDurationWeeks: Int? = null
+    @SerializedName("plan_duration_weeks") val planDurationWeeks: Int? = null,
 )
 
 data class PlannedWorkout(
@@ -124,7 +132,7 @@ data class PlannedWorkout(
     val purpose: String,
     @SerializedName("distance_km") val distanceKm: Double?,
     @SerializedName("duration_minutes") val durationMinutes: Int?,
-    @SerializedName("coaching_focus") val coachingFocus: String?
+    @SerializedName("coaching_focus") val coachingFocus: String?,
 )
 
 data class TrainingPlanResponse(
@@ -136,7 +144,7 @@ data class TrainingPlanResponse(
     @SerializedName("connected_analysis_used") val connectedAnalysisUsed: Boolean = false,
     // ── Marathon / Race blocks ──
     @SerializedName("marathon_plan") val marathonPlan: MarathonPlan? = null,
-    @SerializedName("race_plan") val racePlan: RacePlan? = null
+    @SerializedName("race_plan") val racePlan: RacePlan? = null,
 )
 
 // ── Marathon Plan Models ──────────────────────────────────────────────────────
@@ -146,7 +154,7 @@ data class MarathonPlan(
     val race: String,
     @SerializedName("plan_profile") val planProfile: String,
     @SerializedName("total_weeks") val totalWeeks: Int,
-    val weeks: List<MarathonPlanWeek>
+    val weeks: List<MarathonPlanWeek>,
 )
 
 interface PlanWeek {
@@ -165,7 +173,7 @@ data class MarathonPlanWeek(
     @SerializedName("target_km") override val targetKm: Double,
     @SerializedName("long_run_km") override val longRunKm: Double,
     override val workouts: List<PlannedWorkout> = emptyList(),
-    override val notes: String? = null
+    override val notes: String? = null,
 ) : PlanWeek
 
 // ── Race Plan Models (5K / 10K / Half Marathon) ──────────────────────────────
@@ -175,7 +183,7 @@ data class RacePlan(
     val target: String,
     val level: String,
     @SerializedName("total_weeks") val totalWeeks: Int,
-    val weeks: List<RacePlanWeek>
+    val weeks: List<RacePlanWeek>,
 )
 
 /** One week inside a race training block. */
@@ -185,7 +193,7 @@ data class RacePlanWeek(
     @SerializedName("target_km") override val targetKm: Double,
     @SerializedName("long_run_km") override val longRunKm: Double,
     override val workouts: List<PlannedWorkout> = emptyList(),
-    override val notes: String? = null
+    override val notes: String? = null,
 ) : PlanWeek
 
 /** Phase boundary helper (computed locally). */
@@ -197,14 +205,21 @@ data class MarathonPhaseLink(
     val startTargetKm: Double,
     val endTargetKm: Double,
     val startLongRunKm: Double,
-    val endLongRunKm: Double
+    val endLongRunKm: Double,
 )
 
 // ── Marathon Majors ───────────────────────────────────────────────────────────
 
-val MARATHON_MAJORS = listOf(
-    "Berlin", "Boston", "Chicago", "London", "New York City", "Tokyo", "Custom"
-)
+val MARATHON_MAJORS =
+    listOf(
+        "Berlin",
+        "Boston",
+        "Chicago",
+        "London",
+        "New York City",
+        "Tokyo",
+        "Custom",
+    )
 
 // ── Training Level ────────────────────────────────────────────────────────────
 
@@ -214,9 +229,9 @@ val TRAINING_LEVELS = listOf("Beginner", "Intermediate", "Advanced")
 
 data class AnalysisHistoryItem(
     val id: String,
-    val createdAt: Long,   // epoch millis
+    val createdAt: Long, // epoch millis
     val videoFilename: String,
-    val result: AnalysisResponse
+    val result: AnalysisResponse,
 )
 
 // ── Feedback ──────────────────────────────────────────────────────────────────
@@ -225,25 +240,28 @@ data class AnalysisHistoryItem(
  * Star rating for analysis feedback.
  * Mirrors iOS FeedbackRating enum.
  */
-enum class FeedbackRating(val value: Int, val labelKey: String) {
+enum class FeedbackRating(
+    val value: Int,
+    val labelKey: String,
+) {
     VERY_INACCURATE(1, "feedback_very_inaccurate"),
     PARTLY_ACCURATE(2, "feedback_partly_accurate"),
     MOSTLY_ACCURATE(3, "feedback_mostly_accurate"),
     ACCURATE(4, "feedback_accurate"),
-    VERY_ACCURATE(5, "feedback_very_accurate");
+    VERY_ACCURATE(5, "feedback_very_accurate"),
 }
 
 /** Request body for POST /feedback */
 data class FeedbackRequest(
     @SerializedName("analysis_id") val analysisId: String,
     @SerializedName("rating") val rating: Int,
-    @SerializedName("comment") val comment: String = ""
+    @SerializedName("comment") val comment: String = "",
 )
 
 /** Response from POST /feedback */
 data class FeedbackResponse(
     @SerializedName("received") val received: Boolean,
-    @SerializedName("message") val message: String = ""
+    @SerializedName("message") val message: String = "",
 )
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
@@ -252,13 +270,13 @@ data class FeedbackResponse(
 data class RegisterRequest(
     val email: String,
     val password: String,
-    val name: String? = null
+    val name: String? = null,
 )
 
 /** Request body for POST /api/v1/auth/login */
 data class LoginRequest(
     val email: String,
-    val password: String
+    val password: String,
 )
 
 /** User info returned in auth responses */
@@ -267,23 +285,23 @@ data class UserResponse(
     val email: String? = null,
     val name: String? = null,
     @SerializedName("google_sub") val googleSub: String? = null,
-    @SerializedName("email_verified") val emailVerified: Boolean = false
+    @SerializedName("email_verified") val emailVerified: Boolean = false,
 )
 
 /** Response from POST /api/v1/auth/register and /auth/login */
 data class AuthResponse(
     @SerializedName("access_token") val accessToken: String,
-    val user: UserResponse
+    val user: UserResponse,
 )
 
 /** Request body for POST /api/v1/auth/reset-password */
 data class ResetPasswordRequest(
-    val email: String
+    val email: String,
 )
 
 /** Response from POST /api/v1/auth/reset-password */
 data class ResetPasswordResponse(
-    val message: String
+    val message: String,
 )
 
 // ── RunSession History & Replay (RF-1000) ─────────────────────────────────────
@@ -293,14 +311,14 @@ data class ResetPasswordResponse(
  */
 data class RunSessionSummary(
     val id: String,
-    @SerializedName("created_at") val createdAt: Long,    // epoch millis
+    @SerializedName("created_at") val createdAt: Long, // epoch millis
     @SerializedName("duration_seconds") val durationSeconds: Double,
     @SerializedName("distance_km") val distanceKm: Double,
     @SerializedName("avg_cadence_spm") val avgCadenceSPM: Double,
     @SerializedName("avg_amplitude_cm") val avgAmplitudeCm: Double,
     @SerializedName("avg_gct_ms") val avgGCTMs: Double,
     @SerializedName("avg_trunk_lean_deg") val avgTrunkLeanDeg: Double = 0.0,
-    @SerializedName("prompt_count") val promptCount: Int = 0
+    @SerializedName("prompt_count") val promptCount: Int = 0,
 )
 
 /**
@@ -312,7 +330,7 @@ data class ReplayDataPoint(
     val cadenceSPM: Double,
     val amplitudeCm: Double,
     val gctMs: Double,
-    val trunkLeanDeg: Double
+    val trunkLeanDeg: Double,
 )
 
 /**
@@ -320,7 +338,7 @@ data class ReplayDataPoint(
  */
 data class PathCoordinate(
     val lat: Double,
-    val lng: Double
+    val lng: Double,
 )
 
 /**
@@ -330,8 +348,8 @@ data class PathCoordinate(
 data class SessionCoachPrompt(
     @SerializedName("elapsed_seconds") val elapsedSeconds: Double,
     val text: String,
-    val category: String,    // "cadence", "verticalOscillation", "groundContactTime", "trunkLean", "general"
-    val priority: Int
+    val category: String, // "cadence", "verticalOscillation", "groundContactTime", "trunkLean", "general"
+    val priority: Int,
 )
 
 /**
@@ -356,25 +374,26 @@ data class RunSessionDetail(
     // ── Path / map data ──
     @SerializedName("path_coordinates") val pathCoordinates: List<PathCoordinate> = emptyList(),
     // ── Coach prompts during session ──
-    @SerializedName("coach_prompts") val coachPrompts: List<SessionCoachPrompt> = emptyList()
+    @SerializedName("coach_prompts") val coachPrompts: List<SessionCoachPrompt> = emptyList(),
 ) {
     /** Build a list of [ReplayDataPoint]s from the parallel arrays. */
     val dataPoints: List<ReplayDataPoint>
         get() {
-            val n = minOf(
-                elapsedSecondsArray.size,
-                cadenceArray.size,
-                amplitudeArray.size,
-                gctArray.size,
-                trunkLeanArray.size
-            )
+            val n =
+                minOf(
+                    elapsedSecondsArray.size,
+                    cadenceArray.size,
+                    amplitudeArray.size,
+                    gctArray.size,
+                    trunkLeanArray.size,
+                )
             return (0 until n).map { i ->
                 ReplayDataPoint(
                     elapsedSeconds = elapsedSecondsArray[i],
                     cadenceSPM = cadenceArray[i],
                     amplitudeCm = amplitudeArray[i],
                     gctMs = gctArray[i],
-                    trunkLeanDeg = trunkLeanArray[i]
+                    trunkLeanDeg = trunkLeanArray[i],
                 )
             }
         }

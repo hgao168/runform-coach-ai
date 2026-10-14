@@ -31,583 +31,654 @@ import javax.inject.Inject
 
 sealed class AnalysisState {
     object Idle : AnalysisState()
+
     object Loading : AnalysisState()
-    data class Success(val result: AnalysisResponse) : AnalysisState()
-    data class Error(val message: String) : AnalysisState()
+
+    data class Success(
+        val result: AnalysisResponse,
+    ) : AnalysisState()
+
+    data class Error(
+        val message: String,
+    ) : AnalysisState()
 }
 
 sealed class PlanState {
     object Idle : PlanState()
+
     object Loading : PlanState()
-    data class Success(val plan: TrainingPlanResponse) : PlanState()
-    data class Error(val message: String) : PlanState()
+
+    data class Success(
+        val plan: TrainingPlanResponse,
+    ) : PlanState()
+
+    data class Error(
+        val message: String,
+    ) : PlanState()
 }
 
 sealed class LoginState {
     object Idle : LoginState()
+
     object Loading : LoginState()
+
     object Success : LoginState()
-    data class Error(val message: String) : LoginState()
+
+    data class Error(
+        val message: String,
+    ) : LoginState()
 }
 
 sealed class ForgotPasswordState {
     object Idle : ForgotPasswordState()
+
     object Loading : ForgotPasswordState()
+
     object Success : ForgotPasswordState()
-    data class Error(val message: String) : ForgotPasswordState()
+
+    data class Error(
+        val message: String,
+    ) : ForgotPasswordState()
 }
 
 @HiltViewModel
-class AppViewModel @Inject constructor(
-    @ApplicationContext private val appContext: Context,
-    private val api: RunFormApi,
-    private val tokenManager: TokenManager,
-    private val database: RunFormDatabase,
-    private val analysisDao: AnalysisDao,
-    private val profileDao: ProfileDao,
-    private val planDao: PlanDao
-) : ViewModel() {
+class AppViewModel
+    @Inject
+    constructor(
+        @ApplicationContext private val appContext: Context,
+        private val api: RunFormApi,
+        private val tokenManager: TokenManager,
+        private val database: RunFormDatabase,
+        private val analysisDao: AnalysisDao,
+        private val profileDao: ProfileDao,
+        private val planDao: PlanDao,
+    ) : ViewModel() {
+        private val gson = Gson()
 
-    private val gson = Gson()
+        // ── Analyze Tab ───────────────────────────────────────────────────────────
 
-    // ── Analyze Tab ───────────────────────────────────────────────────────────
+        var selectedVideoUri by mutableStateOf<Uri?>(null)
+        var captureVideoUri by mutableStateOf<Uri?>(null)
+        var selectedMode by mutableStateOf("side") // side / rear / front
+        var analysisState by mutableStateOf<AnalysisState>(AnalysisState.Idle)
 
-    var selectedVideoUri by mutableStateOf<Uri?>(null)
-    var captureVideoUri by mutableStateOf<Uri?>(null)
-    var selectedMode by mutableStateOf("side")   // side / rear / front
-    var analysisState by mutableStateOf<AnalysisState>(AnalysisState.Idle)
+        // ── RF-206: Video Compression ──────────────────────────────────────────────
 
-    // ── RF-206: Video Compression ──────────────────────────────────────────────
+        /** Whether the video should be compressed before upload. */
+        var shouldCompress by mutableStateOf(true)
 
-    /** Whether the video should be compressed before upload. */
-    var shouldCompress by mutableStateOf(true)
+        /** Compression progress 0.0..1.0 (only meaningful when compressing). */
+        var compressionProgress by mutableStateOf(0f)
 
-    /** Compression progress 0.0..1.0 (only meaningful when compressing). */
-    var compressionProgress by mutableStateOf(0f)
+        /** Whether compression is currently in progress. */
+        var isCompressing by mutableStateOf(false)
 
-    /** Whether compression is currently in progress. */
-    var isCompressing by mutableStateOf(false)
+        /** Compression result message (e.g. size reduction info). */
+        var compressionMessage by mutableStateOf("")
 
-    /** Compression result message (e.g. size reduction info). */
-    var compressionMessage by mutableStateOf("")
+        /** Path to the compressed file (set after compression completes). */
+        private var compressedFilePath: String? = null
 
-    /** Path to the compressed file (set after compression completes). */
-    private var compressedFilePath: String? = null
+        // ── Profile Tab ───────────────────────────────────────────────────────────
 
-    // ── Profile Tab ───────────────────────────────────────────────────────────
+        var profile by mutableStateOf(TesterProfile())
+            private set
 
-    var profile by mutableStateOf(TesterProfile())
-        private set
+        // ── History Tab ───────────────────────────────────────────────────────────
 
-    // ── History Tab ───────────────────────────────────────────────────────────
+        var history by mutableStateOf<List<AnalysisHistoryItem>>(emptyList())
+            private set
 
-    var history by mutableStateOf<List<AnalysisHistoryItem>>(emptyList())
-        private set
+        // ── Plan Tab ─────────────────────────────────────────────────────────────
 
-    // ── Plan Tab ─────────────────────────────────────────────────────────────
+        var planState by mutableStateOf<PlanState>(PlanState.Idle)
 
-    var planState by mutableStateOf<PlanState>(PlanState.Idle)
+        /** Which plan mode is active: "weekly", "marathon", "race" */
+        var planType by mutableStateOf("weekly")
 
-    /** Which plan mode is active: "weekly", "marathon", "race" */
-    var planType by mutableStateOf("weekly")
+        /** Marathon plan generation inputs */
+        var marathonMajor by mutableStateOf("Berlin")
+        var marathonTargetTime by mutableStateOf("")
+        var marathonPlanWeeks by mutableStateOf(16)
+        var trainingLevel by mutableStateOf("Intermediate")
+        var planDurationWeeks by mutableStateOf<Int?>(null)
 
-    /** Marathon plan generation inputs */
-    var marathonMajor by mutableStateOf("Berlin")
-    var marathonTargetTime by mutableStateOf("")
-    var marathonPlanWeeks by mutableStateOf(16)
-    var trainingLevel by mutableStateOf("Intermediate")
-    var planDurationWeeks by mutableStateOf<Int?>(null)
+        /** Saved plans list (observed from Room) */
+        var savedPlans by mutableStateOf<List<SavedPlanEntity>>(emptyList())
+            private set
 
-    /** Saved plans list (observed from Room) */
-    var savedPlans by mutableStateOf<List<SavedPlanEntity>>(emptyList())
-        private set
+        /** Sub-screen navigation within Plan tab: "main" | "saved" | "edit" */
+        var planSubScreen by mutableStateOf("main")
+            private set
 
-    /** Sub-screen navigation within Plan tab: "main" | "saved" | "edit" */
-    var planSubScreen by mutableStateOf("main")
-        private set
-
-    fun showSavedPlans() { planSubScreen = "saved" }
-    fun showEditPlan() { planSubScreen = "edit" }
-    fun backToMainPlan() { planSubScreen = "main" }
-
-    /** Currently editing week index (0-based) for EditPlanScreen */
-    var editingWeekIndex by mutableStateOf(0)
-
-    /** Currently editing day index within the week for EditPlanScreen */
-    var editingDayIndex by mutableStateOf(0)
-
-    // ── Auth ───────────────────────────────────────────────────────────────────
-
-    /** Whether the user is currently authenticated (has a valid token). */
-    var isAuthenticated by mutableStateOf(false)
-        private set
-
-    /** Login UI state. */
-    var loginState by mutableStateOf<LoginState>(LoginState.Idle)
-        private set
-
-    /** Forgot-password UI state. */
-    var forgotPasswordState by mutableStateOf<ForgotPasswordState>(ForgotPasswordState.Idle)
-        private set
-
-    init {
-        // One-shot SharedPreferences → Room migration, then load from Room
-        viewModelScope.launch {
-            MigrationHelper.migrateIfNeeded(appContext, database)
-            loadProfile()
-            observeHistory()
-            observeSavedPlans()
+        fun showSavedPlans() {
+            planSubScreen = "saved"
         }
-        // Check for existing token at startup (auto-login)
-        isAuthenticated = tokenManager.isAuthenticated
-    }
 
-    // ── Analyze ───────────────────────────────────────────────────────────────
+        fun showEditPlan() {
+            planSubScreen = "edit"
+        }
 
-    /** Compress the selected video before analysis. Call this from the UI. */
-    fun compressAndAnalyze() {
-        val uri = selectedVideoUri ?: return
-        isCompressing = true
-        compressionProgress = 0f
-        compressionMessage = ""
-        viewModelScope.launch {
-            try {
-                val originalSize = withContext(Dispatchers.IO) {
-                    appContext.contentResolver.openInputStream(uri)?.use { it.available().toLong() } ?: 0L
+        fun backToMainPlan() {
+            planSubScreen = "main"
+        }
+
+        /** Currently editing week index (0-based) for editplanScreen */
+        var editingWeekIndex by mutableStateOf(0)
+
+        /** Currently editing day index within the week for editplanScreen */
+        var editingDayIndex by mutableStateOf(0)
+
+        // ── Auth ───────────────────────────────────────────────────────────────────
+
+        /** Whether the user is currently authenticated (has a valid token). */
+        var isAuthenticated by mutableStateOf(false)
+            private set
+
+        /** Login UI state. */
+        var loginState by mutableStateOf<LoginState>(LoginState.Idle)
+            private set
+
+        /** Forgot-password UI state. */
+        var forgotPasswordState by mutableStateOf<ForgotPasswordState>(ForgotPasswordState.Idle)
+            private set
+
+        init {
+            // One-shot SharedPreferences → Room migration, then load from Room
+            viewModelScope.launch {
+                MigrationHelper.migrateIfNeeded(appContext, database)
+                loadProfile()
+                observeHistory()
+                observeSavedPlans()
+            }
+            // Check for existing token at startup (auto-login)
+            isAuthenticated = tokenManager.isAuthenticated
+        }
+
+        // ── Analyze ───────────────────────────────────────────────────────────────
+
+        /** Compress the selected video before analysis. Call this from the UI. */
+        fun compressAndAnalyze() {
+            val uri = selectedVideoUri ?: return
+            isCompressing = true
+            compressionProgress = 0f
+            compressionMessage = ""
+            viewModelScope.launch {
+                try {
+                    val originalSize =
+                        withContext(Dispatchers.IO) {
+                            appContext.contentResolver.openInputStream(uri)?.use { it.available().toLong() } ?: 0L
+                        }
+                    val compressedFile =
+                        VideoCompressor.compress(
+                            context = appContext,
+                            inputUri = uri,
+                            onProgress = { progress ->
+                                compressionProgress = progress
+                            },
+                        )
+                    compressedFilePath = compressedFile.absolutePath
+                    val compressedSize = compressedFile.length()
+                    val reduction =
+                        if (originalSize > 0) {
+                            ((1.0 - compressedSize.toDouble() / originalSize) * 100).toInt()
+                        } else {
+                            0
+                        }
+
+                    compressionMessage =
+                        appMessage(
+                            "Reduced from ${formatBytes(originalSize)} to ${formatBytes(compressedSize)}",
+                            "已从 ${formatBytes(originalSize)} 压缩至 ${formatBytes(compressedSize)}",
+                        )
+                    isCompressing = false
+                    compressionProgress = 1f
+                } catch (e: Exception) {
+                    // Compression failed — proceed with original
+                    compressedFilePath = null
+                    compressionMessage = appMessage("Compression skipped: ${e.message}", "已跳过压缩：${e.message}")
+                    isCompressing = false
+                    compressionProgress = 1f
                 }
-                val compressedFile = VideoCompressor.compress(
-                    context = appContext,
-                    inputUri = uri,
-                    onProgress = { progress ->
-                        compressionProgress = progress
-                    }
-                )
-                compressedFilePath = compressedFile.absolutePath
-                val compressedSize = compressedFile.length()
-                val reduction = if (originalSize > 0) {
-                    ((1.0 - compressedSize.toDouble() / originalSize) * 100).toInt()
-                } else 0
-
-                compressionMessage = appMessage(
-                    "Reduced from ${formatBytes(originalSize)} to ${formatBytes(compressedSize)}",
-                    "已从 ${formatBytes(originalSize)} 压缩至 ${formatBytes(compressedSize)}",
-                )
-                isCompressing = false
-                compressionProgress = 1f
-            } catch (e: Exception) {
-                // Compression failed — proceed with original
-                compressedFilePath = null
-                compressionMessage = appMessage("Compression skipped: ${e.message}", "已跳过压缩：${e.message}")
-                isCompressing = false
-                compressionProgress = 1f
             }
         }
-    }
 
-    /** Start the actual analysis after compression (or skip). */
-    fun analyzeVideo() {
-        val uri = selectedVideoUri ?: return
-        analysisState = AnalysisState.Loading
-        viewModelScope.launch {
-            try {
-                val sourceUri = if (compressedFilePath != null) {
-                    Uri.fromFile(File(compressedFilePath!!))
-                } else {
-                    uri
+        /** Start the actual analysis after compression (or skip). */
+        fun analyzeVideo() {
+            val uri = selectedVideoUri ?: return
+            analysisState = AnalysisState.Loading
+            viewModelScope.launch {
+                try {
+                    val sourceUri =
+                        if (compressedFilePath != null) {
+                            Uri.fromFile(File(compressedFilePath!!))
+                        } else {
+                            uri
+                        }
+                    val videoFile =
+                        withContext(Dispatchers.IO) {
+                            copyUriToTempFile(appContext, sourceUri)
+                        }
+                    val videoPart = VideoPartFactory.buildVideoPart(videoFile)
+                    val modePart = VideoPartFactory.buildModePart(selectedMode)
+                    val languagePart =
+                        VideoPartFactory.buildLanguagePart(
+                            AppLanguageManager.effectiveLanguageCode(appContext),
+                        )
+                    val result = api.analyzeVideo(videoPart, modePart, languagePart)
+                    analysisState = AnalysisState.Success(result)
+                    saveAnalysisToRoom(videoFile.name, sourceUri.toString(), result)
+                    // Clean up compressed file
+                    compressedFilePath?.let { File(it).delete() }
+                    compressedFilePath = null
+                    withContext(Dispatchers.IO) { videoFile.delete() }
+                } catch (e: Exception) {
+                    analysisState = AnalysisState.Error(e.message ?: "Unknown error")
                 }
-                val videoFile = withContext(Dispatchers.IO) {
-                    copyUriToTempFile(appContext, sourceUri)
-                }
-                val videoPart = VideoPartFactory.buildVideoPart(videoFile)
-                val modePart = VideoPartFactory.buildModePart(selectedMode)
-                val languagePart = VideoPartFactory.buildLanguagePart(
-                    AppLanguageManager.effectiveLanguageCode(appContext)
-                )
-                val result = api.analyzeVideo(videoPart, modePart, languagePart)
-                analysisState = AnalysisState.Success(result)
-                saveAnalysisToRoom(videoFile.name, sourceUri.toString(), result)
-                // Clean up compressed file
-                compressedFilePath?.let { File(it).delete() }
-                compressedFilePath = null
-                withContext(Dispatchers.IO) { videoFile.delete() }
-            } catch (e: Exception) {
-                analysisState = AnalysisState.Error(e.message ?: "Unknown error")
             }
         }
-    }
 
-    fun resetAnalysis() {
-        analysisState = AnalysisState.Idle
-        selectedVideoUri = null
-        compressedFilePath?.let { File(it).delete() }
-        compressedFilePath = null
-        compressionProgress = 0f
-        isCompressing = false
-        compressionMessage = ""
-    }
-
-    private fun formatBytes(bytes: Long): String {
-        return when {
-            bytes >= 1_000_000 -> String.format("%.1f MB", bytes / 1_000_000.0)
-            bytes >= 1_000 -> String.format("%.0f KB", bytes / 1_000.0)
-            else -> "$bytes B"
+        fun resetAnalysis() {
+            analysisState = AnalysisState.Idle
+            selectedVideoUri = null
+            compressedFilePath?.let { File(it).delete() }
+            compressedFilePath = null
+            compressionProgress = 0f
+            isCompressing = false
+            compressionMessage = ""
         }
-    }
 
-    // ── History (Room-backed) ─────────────────────────────────────────────────
-
-    private fun observeHistory() {
-        viewModelScope.launch {
-            analysisDao.observeAll()
-                .map { entities -> entities.map { it.toDomainModel(gson) } }
-                .catch { } // silently ignore DB read errors
-                .collect { items -> history = items }
-        }
-    }
-
-    private fun saveAnalysisToRoom(filename: String, videoUri: String, result: AnalysisResponse) {
-        viewModelScope.launch(Dispatchers.IO) {
-            analysisDao.insert(
-                AnalysisHistoryEntity(
-                    userId = "local",
-                    videoUri = videoUri,
-                    analysisJson = gson.toJson(result),
-                    metricsJson = gson.toJson(result.metrics),
-                    confidence = result.confidence,
-                    createdAt = System.currentTimeMillis()
-                )
-            )
-            // Trim to max 50 records
-            val count = analysisDao.countByUser()
-            if (count > 50) {
-                // Keep newest 50 — delete oldest by collecting all and removing extras
-                val all = analysisDao.getAll()
-                all.drop(50).forEach { analysisDao.delete(it) }
-            }
-        }
-    }
-
-    fun clearHistory() {
-        viewModelScope.launch(Dispatchers.IO) {
-            analysisDao.deleteAll()
-        }
-    }
-
-    // ── Training Plan ─────────────────────────────────────────────────────────
-
-    fun generatePlan(
-        weeklyKm: Double,
-        target: String,
-        selectedDays: List<String>,
-        injuryFlag: Boolean,
-        language: String = "en"
-    ) {
-        planState = PlanState.Loading
-        val lastAnalysis = (analysisState as? AnalysisState.Success)?.result
-        val formIssues = lastAnalysis?.issues?.map { issue ->
-            FormIssueContext(
-                title = issue.title,
-                severity = issue.severity,
-                explanation = issue.explanation,
-                exerciseNames = issue.recommendedExercises.map { it.name }
-            )
-        } ?: emptyList()
-
-        // Determine marathon/race block flags from planType
-        val includeMarathon = planType == "marathon"
-        val includeRace = planType == "race"
-
-        val request = TrainingPlanRequest(
-            currentWeeklyKm = weeklyKm,
-            target = target,
-            availableRunningDays = selectedDays.size.coerceAtLeast(1),
-            selectedRunDays = selectedDays,
-            injuryFlag = injuryFlag,
-            formIssues = formIssues,
-            recentAnalysisSummary = lastAnalysis?.summary,
-            recentAnalysisConfidence = lastAnalysis?.confidence,
-            language = language,
-            marathonMajor = if (includeMarathon) marathonMajor else null,
-            marathonPlanWeeks = if (includeMarathon) marathonPlanWeeks else null,
-            includeMarathonBlock = includeMarathon,
-            includeRaceBlock = includeRace,
-            trainingLevel = trainingLevel,
-            planDurationWeeks = planDurationWeeks
-        )
-        viewModelScope.launch {
-            try {
-                val plan = api.generatePlan(request)
-                planState = PlanState.Success(plan)
-            } catch (e: Exception) {
-                planState = PlanState.Error(e.message ?: "Unknown error")
-            }
-        }
-    }
-
-    fun resetPlan() { planState = PlanState.Idle }
-
-    // ── Saved Plans (Room-backed) ─────────────────────────────────────────────
-
-    private fun observeSavedPlans() {
-        viewModelScope.launch {
-            planDao.observeAll()
-                .catch { }
-                .collect { entities -> savedPlans = entities }
-        }
-    }
-
-    fun saveCurrentPlan() {
-        val state = planState
-        if (state !is PlanState.Success) return
-        viewModelScope.launch(Dispatchers.IO) {
-            planDao.insert(
-                SavedPlanEntity(
-                    userId = "local",
-                    planJson = gson.toJson(state.plan),
-                    planType = planType,
-                    createdAt = System.currentTimeMillis()
-                )
-            )
-        }
-    }
-
-    fun deleteSavedPlan(entity: SavedPlanEntity) {
-        viewModelScope.launch(Dispatchers.IO) {
-            planDao.delete(entity)
-        }
-    }
-
-    fun loadSavedPlan(entity: SavedPlanEntity) {
-        runCatching {
-            val plan: TrainingPlanResponse = gson.fromJson(entity.planJson, TrainingPlanResponse::class.java)
-            planState = PlanState.Success(plan)
-            planType = entity.planType
-        }
-    }
-
-    /** Update a workout in the current plan's marathon/race week and persist to Room. */
-    fun updateWorkout(
-        planEntity: SavedPlanEntity,
-        weekIndex: Int,
-        workoutIndex: Int,
-        updatedWorkout: PlannedWorkout
-    ) {
-        runCatching {
-            val plan: TrainingPlanResponse = gson.fromJson(planEntity.planJson, TrainingPlanResponse::class.java)
-
-            val updatedPlan = if (plan.marathonPlan != null) {
-                val weeks = plan.marathonPlan.weeks.toMutableList()
-                if (weekIndex >= weeks.size) return@runCatching
-                val week = weeks[weekIndex]
-                val workouts = week.workouts.toMutableList()
-                if (workoutIndex < workouts.size) {
-                    workouts[workoutIndex] = updatedWorkout
-                } else {
-                    workouts.add(updatedWorkout)
-                }
-                weeks[weekIndex] = week.copy(workouts = workouts)
-                plan.copy(marathonPlan = plan.marathonPlan.copy(weeks = weeks))
-            } else if (plan.racePlan != null) {
-                val weeks = plan.racePlan.weeks.toMutableList()
-                if (weekIndex >= weeks.size) return@runCatching
-                val week = weeks[weekIndex]
-                val workouts = week.workouts.toMutableList()
-                if (workoutIndex < workouts.size) {
-                    workouts[workoutIndex] = updatedWorkout
-                } else {
-                    workouts.add(updatedWorkout)
-                }
-                weeks[weekIndex] = week.copy(workouts = workouts)
-                plan.copy(racePlan = plan.racePlan.copy(weeks = weeks))
-            } else {
-                return@runCatching
+        private fun formatBytes(bytes: Long): String =
+            when {
+                bytes >= 1_000_000 -> String.format("%.1f MB", bytes / 1_000_000.0)
+                bytes >= 1_000 -> String.format("%.0f KB", bytes / 1_000.0)
+                else -> "$bytes B"
             }
 
-            val json = gson.toJson(updatedPlan)
+        // ── History (Room-backed) ─────────────────────────────────────────────────
+
+        private fun observeHistory() {
+            viewModelScope.launch {
+                analysisDao
+                    .observeAll()
+                    .map { entities -> entities.map { it.toDomainModel(gson) } }
+                    .catch { } // silently ignore DB read errors
+                    .collect { items -> history = items }
+            }
+        }
+
+        private fun saveAnalysisToRoom(
+            filename: String,
+            videoUri: String,
+            result: AnalysisResponse,
+        ) {
             viewModelScope.launch(Dispatchers.IO) {
-                planDao.insert(
-                    planEntity.copy(planJson = json, createdAt = System.currentTimeMillis())
+                analysisDao.insert(
+                    AnalysisHistoryEntity(
+                        userId = "local",
+                        videoUri = videoUri,
+                        analysisJson = gson.toJson(result),
+                        metricsJson = gson.toJson(result.metrics),
+                        confidence = result.confidence,
+                        createdAt = System.currentTimeMillis(),
+                    ),
                 )
+                // Trim to max 50 records
+                val count = analysisDao.countByUser()
+                if (count > 50) {
+                    // Keep newest 50 — delete oldest by collecting all and removing extras
+                    val all = analysisDao.getAll()
+                    all.drop(50).forEach { analysisDao.delete(it) }
+                }
             }
-            planState = PlanState.Success(updatedPlan)
         }
-    }
 
-    /** Delete a workout from the current plan's marathon/race week. */
-    fun deleteWorkout(planEntity: SavedPlanEntity, weekIndex: Int, workoutIndex: Int) {
-        runCatching {
-            val plan: TrainingPlanResponse = gson.fromJson(planEntity.planJson, TrainingPlanResponse::class.java)
-
-            val updatedPlan = if (plan.marathonPlan != null) {
-                val weeks = plan.marathonPlan.weeks.toMutableList()
-                if (weekIndex >= weeks.size) return@runCatching
-                val week = weeks[weekIndex]
-                val workouts = week.workouts.toMutableList()
-                if (workoutIndex >= workouts.size) return@runCatching
-                workouts.removeAt(workoutIndex)
-                weeks[weekIndex] = week.copy(workouts = workouts)
-                plan.copy(marathonPlan = plan.marathonPlan.copy(weeks = weeks))
-            } else if (plan.racePlan != null) {
-                val weeks = plan.racePlan.weeks.toMutableList()
-                if (weekIndex >= weeks.size) return@runCatching
-                val week = weeks[weekIndex]
-                val workouts = week.workouts.toMutableList()
-                if (workoutIndex >= workouts.size) return@runCatching
-                workouts.removeAt(workoutIndex)
-                weeks[weekIndex] = week.copy(workouts = workouts)
-                plan.copy(racePlan = plan.racePlan.copy(weeks = weeks))
-            } else {
-                return@runCatching
-            }
-
-            val json = gson.toJson(updatedPlan)
+        fun clearHistory() {
             viewModelScope.launch(Dispatchers.IO) {
-                planDao.insert(
-                    planEntity.copy(planJson = json, createdAt = System.currentTimeMillis())
-                )
-            }
-            planState = PlanState.Success(updatedPlan)
-        }
-    }
-
-    // ── Profile (Room-backed) ─────────────────────────────────────────────────
-
-    fun updateProfile(updated: TesterProfile) {
-        profile = updated
-        viewModelScope.launch(Dispatchers.IO) {
-            profileDao.upsert(
-                RunnerProfileEntity(
-                    userId = "local",
-                    profileJson = gson.toJson(updated),
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
-    }
-
-    private suspend fun loadProfile() {
-        val entity = withContext(Dispatchers.IO) {
-            profileDao.getByUser()
-        }
-        entity?.let {
-            runCatching {
-                gson.fromJson(it.profileJson, TesterProfile::class.java)
-            }.onSuccess { profile = it }
-        }
-    }
-
-    // ── Auth ───────────────────────────────────────────────────────────────────
-
-    /** Attempt login with email + password. On success, stores token and signals Success. */
-    fun login(email: String, password: String) {
-        loginState = LoginState.Loading
-        viewModelScope.launch {
-            try {
-                val response = api.login(LoginRequest(email = email, password = password))
-                tokenManager.accessToken = response.accessToken
-                isAuthenticated = true
-                loginState = LoginState.Success
-            } catch (e: Exception) {
-                loginState = LoginState.Error(friendlyAuthError(e))
+                analysisDao.deleteAll()
             }
         }
-    }
 
-    /** Register a new account with email + password + optional nickname. */
-    fun register(email: String, password: String, nickname: String?) {
-        loginState = LoginState.Loading
-        viewModelScope.launch {
-            try {
-                val response = api.register(
-                    RegisterRequest(
-                        email = email,
-                        password = password,
-                        name = nickname?.trim()?.takeIf { it.isNotEmpty() }
+        // ── Training Plan ─────────────────────────────────────────────────────────
+
+        fun generatePlan(
+            weeklyKm: Double,
+            target: String,
+            selectedDays: List<String>,
+            injuryFlag: Boolean,
+            language: String = "en",
+        ) {
+            planState = PlanState.Loading
+            val lastAnalysis = (analysisState as? AnalysisState.Success)?.result
+            val formIssues =
+                lastAnalysis?.issues?.map { issue ->
+                    FormIssueContext(
+                        title = issue.title,
+                        severity = issue.severity,
+                        explanation = issue.explanation,
+                        exerciseNames = issue.recommendedExercises.map { it.name },
                     )
+                } ?: emptyList()
+
+            // Determine marathon/race block flags from planType
+            val includeMarathon = planType == "marathon"
+            val includeRace = planType == "race"
+
+            val request =
+                TrainingPlanRequest(
+                    currentWeeklyKm = weeklyKm,
+                    target = target,
+                    availableRunningDays = selectedDays.size.coerceAtLeast(1),
+                    selectedRunDays = selectedDays,
+                    injuryFlag = injuryFlag,
+                    formIssues = formIssues,
+                    recentAnalysisSummary = lastAnalysis?.summary,
+                    recentAnalysisConfidence = lastAnalysis?.confidence,
+                    language = language,
+                    marathonMajor = if (includeMarathon) marathonMajor else null,
+                    marathonPlanWeeks = if (includeMarathon) marathonPlanWeeks else null,
+                    includeMarathonBlock = includeMarathon,
+                    includeRaceBlock = includeRace,
+                    trainingLevel = trainingLevel,
+                    planDurationWeeks = planDurationWeeks,
                 )
-                tokenManager.accessToken = response.accessToken
-                isAuthenticated = true
-                loginState = LoginState.Success
-            } catch (e: Exception) {
-                loginState = LoginState.Error(friendlyAuthError(e))
+            viewModelScope.launch {
+                try {
+                    val plan = api.generatePlan(request)
+                    planState = PlanState.Success(plan)
+                } catch (e: Exception) {
+                    planState = PlanState.Error(e.message ?: "Unknown error")
+                }
             }
         }
-    }
 
-    /** Clear token and return to login screen. */
-    fun logout() {
-        tokenManager.clear()
-        isAuthenticated = false
-        loginState = LoginState.Idle
-    }
+        fun resetPlan() {
+            planState = PlanState.Idle
+        }
 
-    /** Reset login state to idle (e.g. after navigating away from error). */
-    fun resetLoginState() {
-        loginState = LoginState.Idle
-    }
+        // ── Saved Plans (Room-backed) ─────────────────────────────────────────────
 
-    /** Request a password reset email. POST /api/v1/auth/reset-password */
-    fun resetPassword(email: String) {
-        forgotPasswordState = ForgotPasswordState.Loading
-        viewModelScope.launch {
-            try {
-                api.resetPassword(ResetPasswordRequest(email = email))
-                forgotPasswordState = ForgotPasswordState.Success
-            } catch (e: Exception) {
-                forgotPasswordState = ForgotPasswordState.Error(friendlyResetPasswordError(e))
+        private fun observeSavedPlans() {
+            viewModelScope.launch {
+                planDao
+                    .observeAll()
+                    .catch { }
+                    .collect { entities -> savedPlans = entities }
             }
         }
-    }
 
-    /** Reset forgot-password state to idle (e.g. when navigating away). */
-    fun resetForgotPasswordState() {
-        forgotPasswordState = ForgotPasswordState.Idle
-    }
-
-    /** Map API exceptions to user-friendly Chinese/English messages. */
-    private fun friendlyAuthError(e: Exception): String {
-        val msg = (e.message ?: "").lowercase()
-        return when {
-            msg.contains("already registered") || msg.contains("already exists") || msg.contains("409") ->
-                appMessage("This email is already registered. Please log in.", "该邮箱已注册，请直接登录")
-            msg.contains("invalid email or password") || msg.contains("401") ->
-                appMessage("Incorrect email or password. Please try again.", "邮箱或密码错误，请重试")
-            msg.contains("network") || msg.contains("timeout") || msg.contains("unable to resolve") ->
-                appMessage("Network error. Check your connection and try again.", "网络错误，请检查网络连接后重试")
-            msg.contains("not found") || msg.contains("404") ->
-                appMessage("Service unavailable. Please try again later.", "服务暂不可用，请稍后重试")
-            else -> appMessage("Operation failed: ${e.message ?: "Unknown error"}", "操作失败：${e.message ?: "未知错误"}")
-        }
-    }
-
-    /** Map reset-password API exceptions to user-friendly messages. */
-    private fun friendlyResetPasswordError(e: Exception): String {
-        val msg = (e.message ?: "").lowercase()
-        return when {
-            msg.contains("not found") || msg.contains("404") ->
-                appMessage("No account exists for this email. Please register first.", "该邮箱未注册，请先创建账号")
-            msg.contains("network") || msg.contains("timeout") || msg.contains("unable to resolve") ->
-                appMessage("Network error. Check your connection and try again.", "网络错误，请检查网络连接后重试")
-            msg.contains("429") || msg.contains("too many") ->
-                appMessage("Too many requests. Please try again later.", "请求过于频繁，请稍后再试")
-            else -> appMessage("Send failed: ${e.message ?: "Unknown error"}", "发送失败：${e.message ?: "未知错误"}")
-        }
-    }
-
-    private fun appMessage(english: String, chinese: String): String =
-        if (AppLanguageManager.effectiveLanguageCode(appContext) == "zh") chinese else english
-
-    // ── Utility ───────────────────────────────────────────────────────────────
-
-    private suspend fun copyUriToTempFile(context: Context, uri: Uri): File =
-        withContext(Dispatchers.IO) {
-            val file = File.createTempFile("upload_", ".mp4", context.cacheDir)
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                file.outputStream().use { output -> input.copyTo(output) }
+        fun saveCurrentPlan() {
+            val state = planState
+            if (state !is PlanState.Success) return
+            viewModelScope.launch(Dispatchers.IO) {
+                planDao.insert(
+                    SavedPlanEntity(
+                        userId = "local",
+                        planJson = gson.toJson(state.plan),
+                        planType = planType,
+                        createdAt = System.currentTimeMillis(),
+                    ),
+                )
             }
-            file
         }
-}
+
+        fun deleteSavedPlan(entity: SavedPlanEntity) {
+            viewModelScope.launch(Dispatchers.IO) {
+                planDao.delete(entity)
+            }
+        }
+
+        fun loadSavedPlan(entity: SavedPlanEntity) {
+            runCatching {
+                val plan: TrainingPlanResponse = gson.fromJson(entity.planJson, TrainingPlanResponse::class.java)
+                planState = PlanState.Success(plan)
+                planType = entity.planType
+            }
+        }
+
+        /** Update a workout in the current plan's marathon/race week and persist to Room. */
+        fun updateWorkout(
+            planEntity: SavedPlanEntity,
+            weekIndex: Int,
+            workoutIndex: Int,
+            updatedWorkout: PlannedWorkout,
+        ) {
+            runCatching {
+                val plan: TrainingPlanResponse = gson.fromJson(planEntity.planJson, TrainingPlanResponse::class.java)
+
+                val updatedPlan =
+                    if (plan.marathonPlan != null) {
+                        val weeks = plan.marathonPlan.weeks.toMutableList()
+                        if (weekIndex >= weeks.size) return@runCatching
+                        val week = weeks[weekIndex]
+                        val workouts = week.workouts.toMutableList()
+                        if (workoutIndex < workouts.size) {
+                            workouts[workoutIndex] = updatedWorkout
+                        } else {
+                            workouts.add(updatedWorkout)
+                        }
+                        weeks[weekIndex] = week.copy(workouts = workouts)
+                        plan.copy(marathonPlan = plan.marathonPlan.copy(weeks = weeks))
+                    } else if (plan.racePlan != null) {
+                        val weeks = plan.racePlan.weeks.toMutableList()
+                        if (weekIndex >= weeks.size) return@runCatching
+                        val week = weeks[weekIndex]
+                        val workouts = week.workouts.toMutableList()
+                        if (workoutIndex < workouts.size) {
+                            workouts[workoutIndex] = updatedWorkout
+                        } else {
+                            workouts.add(updatedWorkout)
+                        }
+                        weeks[weekIndex] = week.copy(workouts = workouts)
+                        plan.copy(racePlan = plan.racePlan.copy(weeks = weeks))
+                    } else {
+                        return@runCatching
+                    }
+
+                val json = gson.toJson(updatedPlan)
+                viewModelScope.launch(Dispatchers.IO) {
+                    planDao.insert(
+                        planEntity.copy(planJson = json, createdAt = System.currentTimeMillis()),
+                    )
+                }
+                planState = PlanState.Success(updatedPlan)
+            }
+        }
+
+        /** Delete a workout from the current plan's marathon/race week. */
+        fun deleteWorkout(
+            planEntity: SavedPlanEntity,
+            weekIndex: Int,
+            workoutIndex: Int,
+        ) {
+            runCatching {
+                val plan: TrainingPlanResponse = gson.fromJson(planEntity.planJson, TrainingPlanResponse::class.java)
+
+                val updatedPlan =
+                    if (plan.marathonPlan != null) {
+                        val weeks = plan.marathonPlan.weeks.toMutableList()
+                        if (weekIndex >= weeks.size) return@runCatching
+                        val week = weeks[weekIndex]
+                        val workouts = week.workouts.toMutableList()
+                        if (workoutIndex >= workouts.size) return@runCatching
+                        workouts.removeAt(workoutIndex)
+                        weeks[weekIndex] = week.copy(workouts = workouts)
+                        plan.copy(marathonPlan = plan.marathonPlan.copy(weeks = weeks))
+                    } else if (plan.racePlan != null) {
+                        val weeks = plan.racePlan.weeks.toMutableList()
+                        if (weekIndex >= weeks.size) return@runCatching
+                        val week = weeks[weekIndex]
+                        val workouts = week.workouts.toMutableList()
+                        if (workoutIndex >= workouts.size) return@runCatching
+                        workouts.removeAt(workoutIndex)
+                        weeks[weekIndex] = week.copy(workouts = workouts)
+                        plan.copy(racePlan = plan.racePlan.copy(weeks = weeks))
+                    } else {
+                        return@runCatching
+                    }
+
+                val json = gson.toJson(updatedPlan)
+                viewModelScope.launch(Dispatchers.IO) {
+                    planDao.insert(
+                        planEntity.copy(planJson = json, createdAt = System.currentTimeMillis()),
+                    )
+                }
+                planState = PlanState.Success(updatedPlan)
+            }
+        }
+
+        // ── Profile (Room-backed) ─────────────────────────────────────────────────
+
+        fun updateProfile(updated: TesterProfile) {
+            profile = updated
+            viewModelScope.launch(Dispatchers.IO) {
+                profileDao.upsert(
+                    RunnerProfileEntity(
+                        userId = "local",
+                        profileJson = gson.toJson(updated),
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        }
+
+        private suspend fun loadProfile() {
+            val entity =
+                withContext(Dispatchers.IO) {
+                    profileDao.getByUser()
+                }
+            entity?.let {
+                runCatching {
+                    gson.fromJson(it.profileJson, TesterProfile::class.java)
+                }.onSuccess { profile = it }
+            }
+        }
+
+        // ── Auth ───────────────────────────────────────────────────────────────────
+
+        /** Attempt login with email + password. On success, stores token and signals Success. */
+        fun login(
+            email: String,
+            password: String,
+        ) {
+            loginState = LoginState.Loading
+            viewModelScope.launch {
+                try {
+                    val response = api.login(LoginRequest(email = email, password = password))
+                    tokenManager.accessToken = response.accessToken
+                    isAuthenticated = true
+                    loginState = LoginState.Success
+                } catch (e: Exception) {
+                    loginState = LoginState.Error(friendlyAuthError(e))
+                }
+            }
+        }
+
+        /** Register a new account with email + password + optional nickname. */
+        fun register(
+            email: String,
+            password: String,
+            nickname: String?,
+        ) {
+            loginState = LoginState.Loading
+            viewModelScope.launch {
+                try {
+                    val response =
+                        api.register(
+                            RegisterRequest(
+                                email = email,
+                                password = password,
+                                name = nickname?.trim()?.takeIf { it.isNotEmpty() },
+                            ),
+                        )
+                    tokenManager.accessToken = response.accessToken
+                    isAuthenticated = true
+                    loginState = LoginState.Success
+                } catch (e: Exception) {
+                    loginState = LoginState.Error(friendlyAuthError(e))
+                }
+            }
+        }
+
+        /** Clear token and return to login screen. */
+        fun logout() {
+            tokenManager.clear()
+            isAuthenticated = false
+            loginState = LoginState.Idle
+        }
+
+        /** Reset login state to idle (e.g. after navigating away from error). */
+        fun resetLoginState() {
+            loginState = LoginState.Idle
+        }
+
+        /** Request a password reset email. POST /api/v1/auth/reset-password */
+        fun resetPassword(email: String) {
+            forgotPasswordState = ForgotPasswordState.Loading
+            viewModelScope.launch {
+                try {
+                    api.resetPassword(ResetPasswordRequest(email = email))
+                    forgotPasswordState = ForgotPasswordState.Success
+                } catch (e: Exception) {
+                    forgotPasswordState = ForgotPasswordState.Error(friendlyResetPasswordError(e))
+                }
+            }
+        }
+
+        /** Reset forgot-password state to idle (e.g. when navigating away). */
+        fun resetForgotPasswordState() {
+            forgotPasswordState = ForgotPasswordState.Idle
+        }
+
+        /** Map API exceptions to user-friendly Chinese/English messages. */
+        private fun friendlyAuthError(e: Exception): String {
+            val msg = (e.message ?: "").lowercase()
+            return when {
+                msg.contains("already registered") || msg.contains("already exists") || msg.contains("409") ->
+                    appMessage("This email is already registered. Please log in.", "该邮箱已注册，请直接登录")
+                msg.contains("invalid email or password") || msg.contains("401") ->
+                    appMessage("Incorrect email or password. Please try again.", "邮箱或密码错误，请重试")
+                msg.contains("network") || msg.contains("timeout") || msg.contains("unable to resolve") ->
+                    appMessage("Network error. Check your connection and try again.", "网络错误，请检查网络连接后重试")
+                msg.contains("not found") || msg.contains("404") ->
+                    appMessage("Service unavailable. Please try again later.", "服务暂不可用，请稍后重试")
+                else -> appMessage("Operation failed: ${e.message ?: "Unknown error"}", "操作失败：${e.message ?: "未知错误"}")
+            }
+        }
+
+        /** Map reset-password API exceptions to user-friendly messages. */
+        private fun friendlyResetPasswordError(e: Exception): String {
+            val msg = (e.message ?: "").lowercase()
+            return when {
+                msg.contains("not found") || msg.contains("404") ->
+                    appMessage("No account exists for this email. Please register first.", "该邮箱未注册，请先创建账号")
+                msg.contains("network") || msg.contains("timeout") || msg.contains("unable to resolve") ->
+                    appMessage("Network error. Check your connection and try again.", "网络错误，请检查网络连接后重试")
+                msg.contains("429") || msg.contains("too many") ->
+                    appMessage("Too many requests. Please try again later.", "请求过于频繁，请稍后再试")
+                else -> appMessage("Send failed: ${e.message ?: "Unknown error"}", "发送失败：${e.message ?: "未知错误"}")
+            }
+        }
+
+        private fun appMessage(
+            english: String,
+            chinese: String,
+        ): String = if (AppLanguageManager.effectiveLanguageCode(appContext) == "zh") chinese else english
+
+        // ── Utility ───────────────────────────────────────────────────────────────
+
+        private suspend fun copyUriToTempFile(
+            context: Context,
+            uri: Uri,
+        ): File =
+            withContext(Dispatchers.IO) {
+                val file = File.createTempFile("upload_", ".mp4", context.cacheDir)
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                }
+                file
+            }
+    }
 
 // ── Entity → domain mapping (used by observeHistory) ─────────────────────────
 
@@ -617,6 +688,6 @@ private fun AnalysisHistoryEntity.toDomainModel(gson: Gson): AnalysisHistoryItem
         id = id.toString(),
         createdAt = createdAt,
         videoFilename = videoUri.substringAfterLast('/'),
-        result = result
+        result = result,
     )
 }

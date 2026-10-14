@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AnalysisDao {
-
     /** Insert a new analysis record; returns the generated row ID. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: AnalysisHistoryEntity): Long

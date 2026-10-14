@@ -1,6 +1,5 @@
 package com.runformcoach.runformcoachai.sensor
 
-import android.util.Log
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +16,7 @@ data class CadenceSample(
     val stepsPerMinute: Double,
     val timestamp: Long = System.currentTimeMillis(),
     val confidence: Double = 0.0,
-    val windowDurationSeconds: Double = 5.0
+    val windowDurationSeconds: Double = 5.0,
 )
 
 // ── CadenceDetector ──────────────────────────────────────────────────────────
@@ -51,16 +50,20 @@ class CadenceDetector(
     /** 最大合理步频 SPM (高于此值 → 截断)。 */
     val maxCadenceSPM: Double = 240.0,
     /** 分析窗口时长 (秒)。 */
-    val windowSeconds: Double = 5.0
+    val windowSeconds: Double = 5.0,
 ) {
     companion object {
         private const val TAG = "CadenceDetector"
+
         /** 两步之间最小间隔 (秒) ≈ 400 SPM 上限。 */
         private const val MIN_STEP_INTERVAL = 0.15
+
         /** 每次发射的最小间隔 (秒) —— 限流，避免 flooding。 */
         private const val EMIT_THROTTLE_SEC = 0.5
+
         /** 历史缓冲区安全上界 (# 样本)，防止极端高频场景 OOM。 */
         private const val MAX_BUFFER_SAMPLES = 600
+
         /** 纳秒 → 秒换算常量。 */
         private const val NANOS_TO_SECONDS = 1_000_000_000.0
     }
@@ -80,12 +83,14 @@ class CadenceDetector(
     private var filteredValue: Double = 0.0
     private val filteredHistory = ArrayDeque<Double>()
     private val rawHistory = ArrayDeque<Double>()
+
     /** 与 filteredHistory/rawHistory 并行的纳秒时间戳 (SensorEvent.timestamp)。 */
     private val timestamps = ArrayDeque<Long>()
     private var sampleCount: Int = 0
+
     /** 上一步检测时的时间戳纳秒 (替代旧 lastStepSampleIndex，用真实时间计算间隔)。 */
     private var lastStepTimestampNanos: Long? = null
-    private val stepIntervals = ArrayDeque<Double>()  // 最近步间间隔 (秒)
+    private val stepIntervals = ArrayDeque<Double>() // 最近步间间隔 (秒)
     private var lastEmitTimestamp: Long = 0L
 
     // ── 公开 API ──────────────────────────────────────────────────────────────
@@ -97,11 +102,14 @@ class CadenceDetector(
      * 并用 [SensorFrame.timestampNanos] 精确计算步间时间。
      */
     fun process(frame: SensorFrame) {
-        val accelMag = sqrt(
-            (frame.accelX * frame.accelX +
-             frame.accelY * frame.accelY +
-             frame.accelZ * frame.accelZ).toDouble()
-        )
+        val accelMag =
+            sqrt(
+                (
+                    frame.accelX * frame.accelX +
+                        frame.accelY * frame.accelY +
+                        frame.accelZ * frame.accelZ
+                ).toDouble(),
+            )
         processSync(accelMag, frame.timestampNanos)
     }
 
@@ -110,11 +118,14 @@ class CadenceDetector(
      */
     fun processBatch(frames: List<SensorFrame>) {
         for (f in frames) {
-            val accelMag = sqrt(
-                (f.accelX * f.accelX +
-                 f.accelY * f.accelY +
-                 f.accelZ * f.accelZ).toDouble()
-            )
+            val accelMag =
+                sqrt(
+                    (
+                        f.accelX * f.accelX +
+                            f.accelY * f.accelY +
+                            f.accelZ * f.accelZ
+                    ).toDouble(),
+                )
             processSync(accelMag, f.timestampNanos)
         }
     }
@@ -138,7 +149,10 @@ class CadenceDetector(
      * @param value  加速度向量模长 (已由调用方计算)
      * @param timestampNanos  [SensorFrame.timestampNanos] 精确时间戳
      */
-    private fun processSync(value: Double, timestampNanos: Long) {
+    private fun processSync(
+        value: Double,
+        timestampNanos: Long,
+    ) {
         // 1. 低通滤波: y[n] = α * y[n-1] + (1-α) * x[n]
         filteredValue = alpha * filteredValue + (1.0 - alpha) * value
         filteredHistory.addLast(filteredValue)
@@ -194,9 +208,12 @@ class CadenceDetector(
         if (stepIntervals.size >= 2) {
             val avgInterval = stepIntervals.sum() / stepIntervals.size
             cadenceSPM = clamp(60.0 / avgInterval, minCadenceSPM, maxCadenceSPM)
-            val cv = if (stepIntervals.size >= 3) {
-                stdDev(stepIntervals) / avgInterval
-            } else 1.0
+            val cv =
+                if (stepIntervals.size >= 3) {
+                    stdDev(stepIntervals) / avgInterval
+                } else {
+                    1.0
+                }
             val consistencyScore = clamp(1.0 - cv, 0.0, 1.0)
             val sampleScore = minOf(1.0, stepIntervals.size.toDouble() / 8.0)
             confidence = 0.5 * consistencyScore + 0.5 * sampleScore
@@ -219,12 +236,13 @@ class CadenceDetector(
         }
         lastEmitTimestamp = now
 
-        val sample = CadenceSample(
-            stepsPerMinute = cadenceSPM,
-            timestamp = now,
-            confidence = confidence,
-            windowDurationSeconds = windowSeconds
-        )
+        val sample =
+            CadenceSample(
+                stepsPerMinute = cadenceSPM,
+                timestamp = now,
+                confidence = confidence,
+                windowDurationSeconds = windowSeconds,
+            )
         _currentCadence.value = sample
         _cadenceBpmFlow.tryEmit(cadenceSPM.toFloat())
     }
@@ -254,7 +272,9 @@ class CadenceDetector(
     }
 
     /** 截断到 [min, max] 区间。 */
-    private fun clamp(value: Double, min: Double, max: Double): Double {
-        return value.coerceIn(min, max)
-    }
+    private fun clamp(
+        value: Double,
+        min: Double,
+        max: Double,
+    ): Double = value.coerceIn(min, max)
 }

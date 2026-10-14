@@ -20,22 +20,16 @@ import androidx.room.PrimaryKey
 data class AnalysisHistoryEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
-
     @ColumnInfo(name = "user_id")
     val userId: String = "local",
-
     @ColumnInfo(name = "video_uri")
     val videoUri: String,
-
     @ColumnInfo(name = "analysis_json")
     val analysisJson: String,
-
     @ColumnInfo(name = "metrics_json")
     val metricsJson: String,
-
     @ColumnInfo(name = "confidence")
     val confidence: Double,
-
     @ColumnInfo(name = "created_at")
-    val createdAt: Long
+    val createdAt: Long,
 )

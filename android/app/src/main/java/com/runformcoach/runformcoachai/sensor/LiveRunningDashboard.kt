@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.runformcoach.runformcoachai.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,67 +74,71 @@ private val CardBorder = Color(0x18FFFFFF)
  * Usage:
  * ```
  * @Composable
- * fun MyScreen(vm: LiveRunningDashboardViewModel = hiltViewModel()) { ... }
+ * fun myScreen(vm: LiveRunningDashboardViewModel = hiltViewModel()) { ... }
  * ```
  */
 @HiltViewModel
-class LiveRunningDashboardViewModel @Inject constructor(
-    private val sessionManager: RunSessionManager
-) : ViewModel() {
+class LiveRunningDashboardViewModel
+    @Inject
+    constructor(
+        private val sessionManager: RunSessionManager,
+    ) : ViewModel() {
+        // ── Derived metric state ───────────────────────────────────────────────
 
-    // ── Derived metric state ───────────────────────────────────────────────
+        private val _cadenceSPM = MutableStateFlow(0.0)
+        val cadenceSPM: StateFlow<Double> = _cadenceSPM.asStateFlow()
 
-    private val _cadenceSPM = MutableStateFlow(0.0)
-    val cadenceSPM: StateFlow<Double> = _cadenceSPM.asStateFlow()
+        private val _verticalOscillationCm = MutableStateFlow(0.0)
+        val verticalOscillationCm: StateFlow<Double> = _verticalOscillationCm.asStateFlow()
 
-    private val _verticalOscillationCm = MutableStateFlow(0.0)
-    val verticalOscillationCm: StateFlow<Double> = _verticalOscillationCm.asStateFlow()
+        private val _groundContactTimeMs = MutableStateFlow(0.0)
+        val groundContactTimeMs: StateFlow<Double> = _groundContactTimeMs.asStateFlow()
 
-    private val _groundContactTimeMs = MutableStateFlow(0.0)
-    val groundContactTimeMs: StateFlow<Double> = _groundContactTimeMs.asStateFlow()
+        private val _trunkLeanDegrees = MutableStateFlow(0.0)
+        val trunkLeanDegrees: StateFlow<Double> = _trunkLeanDegrees.asStateFlow()
 
-    private val _trunkLeanDegrees = MutableStateFlow(0.0)
-    val trunkLeanDegrees: StateFlow<Double> = _trunkLeanDegrees.asStateFlow()
+        /** Passthrough to [RunSessionManager.state]. */
+        val sessionState: StateFlow<RunSessionState> = sessionManager.state
 
-    /** Passthrough to [RunSessionManager.state]. */
-    val sessionState: StateFlow<RunSessionState> = sessionManager.state
+        /** Passthrough to [RunSessionManager.elapsedSeconds]. */
+        val elapsedSeconds: StateFlow<Double> = sessionManager.elapsedSeconds
 
-    /** Passthrough to [RunSessionManager.elapsedSeconds]. */
-    val elapsedSeconds: StateFlow<Double> = sessionManager.elapsedSeconds
+        /** Passthrough to [RunSessionManager.promptHistory]. */
+        val promptHistory: StateFlow<List<CoachPrompt>> = sessionManager.promptHistory
 
-    /** Passthrough to [RunSessionManager.promptHistory]. */
-    val promptHistory: StateFlow<List<CoachPrompt>> = sessionManager.promptHistory
+        // ── Initialization ─────────────────────────────────────────────────────
 
-    // ── Initialization ─────────────────────────────────────────────────────
-
-    init {
-        // Hook into the RunSessionManager metrics callback to derive local StateFlows.
-        // This decouples the dashboard from the internal lateinit cadenceDetector/gaitAnalyzer.
-        sessionManager.onMetricsUpdate = { metrics ->
-            _cadenceSPM.value = metrics.cadence?.stepsPerMinute ?: _cadenceSPM.value
-            metrics.gait?.let { gait ->
-                _verticalOscillationCm.value = gait.verticalOscillationCm
-                _groundContactTimeMs.value = gait.groundContactTimeMs
-                _trunkLeanDegrees.value = gait.trunkLeanDegrees
+        init {
+            // Hook into the RunSessionManager metrics callback to derive local StateFlows.
+            // This decouples the dashboard from the internal lateinit cadenceDetector/gaitAnalyzer.
+            sessionManager.onMetricsUpdate = { metrics ->
+                _cadenceSPM.value = metrics.cadence?.stepsPerMinute ?: _cadenceSPM.value
+                metrics.gait?.let { gait ->
+                    _verticalOscillationCm.value = gait.verticalOscillationCm
+                    _groundContactTimeMs.value = gait.groundContactTimeMs
+                    _trunkLeanDegrees.value = gait.trunkLeanDegrees
+                }
             }
+        }
+
+        // ── Session control passthrough ────────────────────────────────────────
+
+        fun start() = sessionManager.start()
+
+        fun pause() = sessionManager.pause()
+
+        fun resume() = sessionManager.resume()
+
+        fun stop() = sessionManager.stop()
+
+        override fun onCleared() {
+            super.onCleared()
+            // Clean up callback to avoid memory leaks from singleton
+            sessionManager.onMetricsUpdate = null
         }
     }
 
-    // ── Session control passthrough ────────────────────────────────────────
-
-    fun start() = sessionManager.start()
-    fun pause() = sessionManager.pause()
-    fun resume() = sessionManager.resume()
-    fun stop() = sessionManager.stop()
-
-    override fun onCleared() {
-        super.onCleared()
-        // Clean up callback to avoid memory leaks from singleton
-        sessionManager.onMetricsUpdate = null
-    }
-}
-
-// ── LiveRunningDashboardScreen ─────────────────────────────────────────────
+// ── liveRunningDashboardScreen ─────────────────────────────────────────────
 
 /**
  * Full-screen live running dashboard composable (RF-605).
@@ -150,9 +153,9 @@ class LiveRunningDashboardViewModel @Inject constructor(
  * @param onDismiss  Called when the user closes the dashboard.
  */
 @Composable
-fun LiveRunningDashboardScreen(
+fun liveRunningDashboardScreen(
     viewModel: LiveRunningDashboardViewModel = hiltViewModel(),
-    onDismiss: () -> Unit = {}
+    onDismiss: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -166,26 +169,31 @@ fun LiveRunningDashboardScreen(
     val prompts by viewModel.promptHistory.collectAsState()
 
     // ── Permission checks ──────────────────────────────────────────────────
-    val hasBodySensors = ContextCompat.checkSelfPermission(
-        context, Manifest.permission.BODY_SENSORS
-    ) == PackageManager.PERMISSION_GRANTED
+    val hasBodySensors =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.BODY_SENSORS,
+        ) == PackageManager.PERMISSION_GRANTED
 
-    val hasForegroundService = ContextCompat.checkSelfPermission(
-        context, Manifest.permission.FOREGROUND_SERVICE
-    ) == PackageManager.PERMISSION_GRANTED
+    val hasForegroundService =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.FOREGROUND_SERVICE,
+        ) == PackageManager.PERMISSION_GRANTED
 
     val permissionsGranted = hasBodySensors && hasForegroundService
 
     // ── Layout ─────────────────────────────────────────────────────────────
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DashboardBg)
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(DashboardBg),
     ) {
         if (!permissionsGranted) {
-            PermissionRequestUi(onDismiss = onDismiss)
+            permissionRequestUi(onDismiss = onDismiss)
         } else {
-            DashboardContent(
+            dashboardContent(
                 cadence = cadence,
                 verticalOsc = verticalOsc,
                 gct = gct,
@@ -197,7 +205,7 @@ fun LiveRunningDashboardScreen(
                 onPause = viewModel::pause,
                 onResume = viewModel::resume,
                 onStop = viewModel::stop,
-                onDismiss = onDismiss
+                onDismiss = onDismiss,
             )
         }
     }
@@ -209,36 +217,37 @@ fun LiveRunningDashboardScreen(
  * Shown when BODY_SENSORS or FOREGROUND_SERVICE permissions are not granted.
  */
 @Composable
-private fun PermissionRequestUi(onDismiss: () -> Unit) {
+private fun permissionRequestUi(onDismiss: () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = stringResource(R.string.dashboard_permission_body_sensors),
             color = Color.White,
             fontSize = 16.sp,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.dashboard_permission_foreground),
             color = Color(0xA0FFFFFF),
             fontSize = 13.sp,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
         Button(
             onClick = onDismiss,
-            colors = ButtonDefaults.buttonColors(containerColor = DashboardMint)
+            colors = ButtonDefaults.buttonColors(containerColor = DashboardMint),
         ) {
             Text(
                 text = stringResource(R.string.dashboard_grant_permission),
                 color = Color.Black,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
             )
         }
     }
@@ -247,7 +256,7 @@ private fun PermissionRequestUi(onDismiss: () -> Unit) {
 // ── Dashboard Content ─────────────────────────────────────────────────────
 
 @Composable
-private fun DashboardContent(
+private fun dashboardContent(
     cadence: Double,
     verticalOsc: Double,
     gct: Double,
@@ -259,26 +268,27 @@ private fun DashboardContent(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp)
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp),
     ) {
         // ── Top bar: dismiss + status ──────────────────────────────────────
         Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             // Status indicator: dot + label
-            StatusBadge(sessionState)
+            statusBadge(sessionState)
 
             // Close button
             IconButton(onClick = {
-                if (sessionState == RunSessionState.running || sessionState == RunSessionState.paused) {
+                if (sessionState == RunSessionState.Running || sessionState == RunSessionState.Paused) {
                     onStop()
                 }
                 onDismiss()
@@ -287,7 +297,7 @@ private fun DashboardContent(
                     imageVector = Icons.Default.Close,
                     contentDescription = stringResource(R.string.close),
                     tint = Color(0xA0FFFFFF),
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
@@ -304,7 +314,7 @@ private fun DashboardContent(
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
 
         Spacer(Modifier.height(8.dp))
@@ -313,44 +323,44 @@ private fun DashboardContent(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             when (sessionState) {
-                RunSessionState.idle, RunSessionState.ready, RunSessionState.stopped -> {
-                    ControlButton(
+                RunSessionState.Idle, RunSessionState.Ready, RunSessionState.Stopped -> {
+                    controlButton(
                         label = stringResource(R.string.dashboard_start),
                         color = DashboardMint,
-                        onClick = onStart
+                        onClick = onStart,
                     )
                 }
-                RunSessionState.running -> {
-                    ControlButton(
+                RunSessionState.Running -> {
+                    controlButton(
                         icon = Icons.Default.Pause,
                         label = stringResource(R.string.dashboard_pause),
                         color = StatusPaused,
-                        onClick = onPause
+                        onClick = onPause,
                     )
                     Spacer(Modifier.width(16.dp))
-                    ControlButton(
+                    controlButton(
                         icon = Icons.Default.Stop,
                         label = stringResource(R.string.dashboard_stop),
                         color = StatusStopped,
-                        onClick = onStop
+                        onClick = onStop,
                     )
                 }
-                RunSessionState.paused -> {
-                    ControlButton(
+                RunSessionState.Paused -> {
+                    controlButton(
                         icon = Icons.Default.PlayArrow,
                         label = stringResource(R.string.dashboard_resume),
                         color = DashboardMint,
-                        onClick = onResume
+                        onClick = onResume,
                     )
                     Spacer(Modifier.width(16.dp))
-                    ControlButton(
+                    controlButton(
                         icon = Icons.Default.Stop,
                         label = stringResource(R.string.dashboard_stop),
                         color = StatusStopped,
-                        onClick = onStop
+                        onClick = onStop,
                     )
                 }
             }
@@ -366,7 +376,7 @@ private fun DashboardContent(
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp,
             modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -376,7 +386,7 @@ private fun DashboardContent(
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
 
         Spacer(Modifier.height(28.dp))
@@ -384,22 +394,22 @@ private fun DashboardContent(
         // ── Metric cards row ───────────────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            MetricCard(
+            metricCard(
                 label = stringResource(R.string.dashboard_vertical_osc),
                 value = stringResource(R.string.dashboard_cm, verticalOsc),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
-            MetricCard(
+            metricCard(
                 label = stringResource(R.string.dashboard_ground_contact),
                 value = stringResource(R.string.dashboard_ms, gct),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
-            MetricCard(
+            metricCard(
                 label = stringResource(R.string.dashboard_trunk_lean),
                 value = stringResource(R.string.dashboard_deg, trunkLean),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
         }
 
@@ -411,36 +421,38 @@ private fun DashboardContent(
             color = Color(0x80FFFFFF),
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp
+            letterSpacing = 1.5.sp,
         )
 
         Spacer(Modifier.height(8.dp))
 
         if (prompts.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = stringResource(R.string.dashboard_no_prompts_yet),
                     color = Color(0x40FFFFFF),
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
                 )
             }
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(
                     items = prompts.reversed(),
-                    key = { "prompt_${it.hashCode()}_${prompts.indexOf(it)}" }
+                    key = { "prompt_${it.hashCode()}_${prompts.indexOf(it)}" },
                 ) { prompt ->
-                    PromptRow(prompt)
+                    promptRow(prompt)
                 }
             }
         }
@@ -450,27 +462,29 @@ private fun DashboardContent(
 // ── Status Badge ──────────────────────────────────────────────────────────
 
 @Composable
-private fun StatusBadge(state: RunSessionState) {
-    val (dotColor, labelRes) = when (state) {
-        RunSessionState.running -> StatusRunning to R.string.dashboard_running
-        RunSessionState.paused -> StatusPaused to R.string.dashboard_paused_label
-        RunSessionState.stopped, RunSessionState.idle, RunSessionState.ready ->
-            StatusStopped to R.string.dashboard_stopped_label
-    }
+private fun statusBadge(state: RunSessionState) {
+    val (dotColor, labelRes) =
+        when (state) {
+            RunSessionState.Running -> StatusRunning to R.string.dashboard_running
+            RunSessionState.Paused -> StatusPaused to R.string.dashboard_paused_label
+            RunSessionState.Stopped, RunSessionState.Idle, RunSessionState.Ready ->
+                StatusStopped to R.string.dashboard_stopped_label
+        }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(dotColor)
+            modifier =
+                Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
         )
         Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(labelRes),
             color = dotColor,
             fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
         )
     }
 }
@@ -478,33 +492,34 @@ private fun StatusBadge(state: RunSessionState) {
 // ── Control Button ────────────────────────────────────────────────────────
 
 @Composable
-private fun ControlButton(
+private fun controlButton(
     label: String,
     color: Color,
     onClick: () -> Unit,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     Button(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = color.copy(alpha = 0.15f),
-            contentColor = color
-        ),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = color.copy(alpha = 0.15f),
+                contentColor = color,
+            ),
         shape = RoundedCornerShape(12.dp),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
         }
         Text(
             text = label,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp
+            fontSize = 14.sp,
         )
     }
 }
@@ -512,17 +527,18 @@ private fun ControlButton(
 // ── Metric Card ───────────────────────────────────────────────────────────
 
 @Composable
-private fun MetricCard(
+private fun metricCard(
     label: String,
     value: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(CardSurface)
-            .padding(12.dp),
-        contentAlignment = Alignment.Center
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(CardSurface)
+                .padding(12.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -532,7 +548,7 @@ private fun MetricCard(
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.5.sp,
                 textAlign = TextAlign.Center,
-                maxLines = 1
+                maxLines = 1,
             )
             Spacer(Modifier.height(6.dp))
             Text(
@@ -542,7 +558,7 @@ private fun MetricCard(
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 textAlign = TextAlign.Center,
-                maxLines = 1
+                maxLines = 1,
             )
         }
     }
@@ -551,29 +567,32 @@ private fun MetricCard(
 // ── Prompt Row ────────────────────────────────────────────────────────────
 
 @Composable
-private fun PromptRow(prompt: CoachPrompt) {
-    val categoryColor = when (prompt.category) {
-        CoachCategory.cadence -> DashboardMint
-        CoachCategory.verticalOscillation -> Color(0xFF40BFFF)
-        CoachCategory.groundContactTime -> Color(0xFFFFB347)
-        CoachCategory.trunkLean -> Color(0xFFD47FFF)
-        CoachCategory.general -> Color(0xA0FFFFFF)
-    }
+private fun promptRow(prompt: CoachPrompt) {
+    val categoryColor =
+        when (prompt.category) {
+            CoachCategory.Cadence -> DashboardMint
+            CoachCategory.VerticalOscillation -> Color(0xFF40BFFF)
+            CoachCategory.GroundContactTime -> Color(0xFFFFB347)
+            CoachCategory.TrunkLean -> Color(0xFFD47FFF)
+            CoachCategory.General -> Color(0xA0FFFFFF)
+        }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(CardSurface)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(CardSurface)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(28.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(categoryColor)
+            modifier =
+                Modifier
+                    .width(3.dp)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(categoryColor),
         )
         Spacer(Modifier.width(10.dp))
         Text(
@@ -581,7 +600,7 @@ private fun PromptRow(prompt: CoachPrompt) {
             color = Color(0xE0FFFFFF),
             fontSize = 13.sp,
             lineHeight = 18.sp,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
     }
 }

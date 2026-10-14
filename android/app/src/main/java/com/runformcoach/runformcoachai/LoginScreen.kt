@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,7 +50,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.stringResource
 
 /**
  * Login screen — email + password authentication.
@@ -59,7 +58,7 @@ import androidx.compose.ui.res.stringResource
  *   - Email / password inputs with validation
  *   - Loading state on the login button
  *   - Token persistence via [TokenManager] (stored in [AppViewModel])
- *   - Auto-skip to main UI if already authenticated (handled in [AppRoot])
+ *   - Auto-skip to main UI if already authenticated (handled in [appRoot])
  *   - Error messages for invalid credentials / network errors
  *   - Bottom links: "Forgot password?" + "No account? Register"
  *
@@ -67,10 +66,10 @@ import androidx.compose.ui.res.stringResource
  * @param onNavigateToRegister Called when user taps "没有账号？去注册".
  */
 @Composable
-fun LoginScreen(
+fun loginScreen(
     vm: AppViewModel,
     onNavigateToForgotPassword: () -> Unit,
-    onNavigateToRegister: () -> Unit
+    onNavigateToRegister: () -> Unit,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -89,22 +88,24 @@ fun LoginScreen(
         if (loginState is LoginState.Error) vm.resetLoginState()
     }
 
-    val textFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = AppColors.Mint,
-        unfocusedBorderColor = AppColors.Border,
-        focusedTextColor = Color.White,
-        unfocusedTextColor = Color.White,
-        cursorColor = AppColors.Mint,
-        focusedLabelColor = AppColors.Mint,
-        unfocusedLabelColor = AppColors.TextSecondary
-    )
+    val textFieldColors =
+        OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = AppColors.Mint,
+            unfocusedBorderColor = AppColors.Border,
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            cursorColor = AppColors.Mint,
+            focusedLabelColor = AppColors.Mint,
+            unfocusedLabelColor = AppColors.TextSecondary,
+        )
 
-    AppBackground {
+    appBackground {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(48.dp))
 
@@ -114,20 +115,20 @@ fun LoginScreen(
                 color = AppColors.Mint,
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp
+                letterSpacing = 2.sp,
             )
             Text(
                 text = stringResource(R.string.app_tagline),
                 color = AppColors.TextSecondary,
-                fontSize = 16.sp
+                fontSize = 16.sp,
             )
 
             Spacer(Modifier.height(32.dp))
 
             // ── Login card ───────────────────────────────────────────────────
-            GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            glassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SectionTitle(stringResource(R.string.login))
+                    sectionTitle(stringResource(R.string.login))
 
                     // Email
                     OutlinedTextField(
@@ -139,13 +140,14 @@ fun LoginScreen(
                         leadingIcon = {
                             Icon(Icons.Default.Email, contentDescription = null, tint = AppColors.Mint)
                         },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Next
-                        ),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Next,
+                            ),
                         modifier = Modifier.fillMaxWidth(),
                         colors = textFieldColors,
-                        enabled = !isLoading
+                        enabled = !isLoading,
                     )
 
                     // Password
@@ -161,22 +163,34 @@ fun LoginScreen(
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
-                                    imageVector = if (passwordVisible) Icons.Default.Visibility
-                                        else Icons.Default.VisibilityOff,
-                                    contentDescription = stringResource(if (passwordVisible) R.string.hide_password else R.string.show_password),
-                                    tint = AppColors.TextSecondary
+                                    imageVector =
+                                        if (passwordVisible) {
+                                            Icons.Default.Visibility
+                                        } else {
+                                            Icons.Default.VisibilityOff
+                                        },
+                                    contentDescription =
+                                        stringResource(
+                                            if (passwordVisible) R.string.hide_password else R.string.show_password,
+                                        ),
+                                    tint = AppColors.TextSecondary,
                                 )
                             }
                         },
-                        visualTransformation = if (passwordVisible) VisualTransformation.None
-                            else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done
-                        ),
+                        visualTransformation =
+                            if (passwordVisible) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                        keyboardOptions =
+                            KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done,
+                            ),
                         modifier = Modifier.fillMaxWidth(),
                         colors = textFieldColors,
-                        enabled = !isLoading
+                        enabled = !isLoading,
                     )
 
                     // Error message (from VM or local validation)
@@ -184,14 +198,14 @@ fun LoginScreen(
                     AnimatedVisibility(
                         visible = displayError != null,
                         enter = fadeIn(),
-                        exit = fadeOut()
+                        exit = fadeOut(),
                     ) {
                         Text(
                             text = displayError ?: "",
                             color = AppColors.Red,
                             fontSize = 13.sp,
                             modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
                         )
                     }
 
@@ -216,19 +230,20 @@ fun LoginScreen(
                         },
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AppColors.Mint,
-                            contentColor = Color.Black,
-                            disabledContainerColor = AppColors.Mint.copy(alpha = 0.4f),
-                            disabledContentColor = Color.Black.copy(alpha = 0.5f)
-                        ),
-                        enabled = !isLoading
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = AppColors.Mint,
+                                contentColor = Color.Black,
+                                disabledContainerColor = AppColors.Mint.copy(alpha = 0.4f),
+                                disabledContentColor = Color.Black.copy(alpha = 0.5f),
+                            ),
+                        enabled = !isLoading,
                     ) {
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
                                 color = Color.Black,
-                                strokeWidth = 2.dp
+                                strokeWidth = 2.dp,
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.logging_in), fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -244,27 +259,29 @@ fun LoginScreen(
             // ── Bottom links ─────────────────────────────────────────────────
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
                     text = stringResource(R.string.forgot_password),
                     color = AppColors.Mint,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable(enabled = !isLoading) {
-                        vm.resetLoginState()
-                        onNavigateToForgotPassword()
-                    }
+                    modifier =
+                        Modifier.clickable(enabled = !isLoading) {
+                            vm.resetLoginState()
+                            onNavigateToForgotPassword()
+                        },
                 )
                 Text(
                     text = stringResource(R.string.no_account_register),
                     color = AppColors.Mint,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable(enabled = !isLoading) {
-                        vm.resetLoginState()
-                        onNavigateToRegister()
-                    }
+                    modifier =
+                        Modifier.clickable(enabled = !isLoading) {
+                            vm.resetLoginState()
+                            onNavigateToRegister()
+                        },
                 )
             }
 

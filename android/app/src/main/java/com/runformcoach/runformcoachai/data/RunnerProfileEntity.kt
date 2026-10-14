@@ -17,13 +17,10 @@ import androidx.room.PrimaryKey
 data class RunnerProfileEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
-
     @ColumnInfo(name = "user_id")
     val userId: String = "local",
-
     @ColumnInfo(name = "profile_json")
     val profileJson: String,
-
     @ColumnInfo(name = "updated_at")
-    val updatedAt: Long
+    val updatedAt: Long,
 )

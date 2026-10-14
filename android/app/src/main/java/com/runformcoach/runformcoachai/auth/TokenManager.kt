@@ -15,7 +15,7 @@ import javax.inject.Singleton
  * Manages auth tokens using EncryptedSharedPreferences.
  */
 class TokenManager(
-    private val prefs: SharedPreferences
+    private val prefs: SharedPreferences,
 ) {
     companion object {
         private const val KEY_ACCESS_TOKEN = "access_token"
@@ -31,7 +31,8 @@ class TokenManager(
         set(value) = prefs.edit().putString(KEY_REFRESH_TOKEN, value).apply()
 
     fun clear() {
-        prefs.edit()
+        prefs
+            .edit()
             .remove(KEY_ACCESS_TOKEN)
             .remove(KEY_REFRESH_TOKEN)
             .apply()
@@ -43,18 +44,20 @@ class TokenManager(
 @Module
 @InstallIn(SingletonComponent::class)
 object AuthModule {
-
     @Provides
     @Singleton
-    fun provideTokenManager(@ApplicationContext context: Context): TokenManager {
+    fun provideTokenManager(
+        @ApplicationContext context: Context,
+    ): TokenManager {
         val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-        val prefs = EncryptedSharedPreferences.create(
-            "runform_auth_prefs",
-            masterKey,
-            context,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+        val prefs =
+            EncryptedSharedPreferences.create(
+                "runform_auth_prefs",
+                masterKey,
+                context,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
         return TokenManager(prefs)
     }
 }

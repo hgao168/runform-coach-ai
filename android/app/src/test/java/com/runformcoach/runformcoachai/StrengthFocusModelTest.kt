@@ -9,25 +9,25 @@ class StrengthFocusModelTest {
     fun `analysis payload preserves strength focus hierarchy and exercise rationale`() {
         val payload =
             """
-                {
-                  "summary": "Form needs attention",
-                  "confidence": 0.82,
-                  "metrics": [],
-                  "issues": [{
-                    "title": "Vertical Oscillation",
-                    "severity": "High",
-                    "explanation": "Excessive vertical movement wastes energy.",
-                    "recommended_exercises": [{
-                      "name": "Plyometric Box Jumps",
-                      "category": "Plyometrics",
-                      "sets": 3,
-                      "reps": "10",
-                      "frequency_per_week": 2,
-                      "reason": "Improve explosive power and reduce vertical movement."
-                    }]
-                  }],
-                  "video_quality_score": 0.9
-                }
+            {
+              "summary": "Form needs attention",
+              "confidence": 0.82,
+              "metrics": [],
+              "issues": [{
+                "title": "Vertical Oscillation",
+                "severity": "High",
+                "explanation": "Excessive vertical movement wastes energy.",
+                "recommended_exercises": [{
+                  "name": "Plyometric Box Jumps",
+                  "category": "Plyometrics",
+                  "sets": 3,
+                  "reps": "10",
+                  "frequency_per_week": 2,
+                  "reason": "Improve explosive power and reduce vertical movement."
+                }]
+              }],
+              "video_quality_score": 0.9
+            }
             """.trimIndent()
 
         val result = Gson().fromJson(payload, AnalysisResponse::class.java)

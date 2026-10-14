@@ -58,22 +58,25 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.Locale
 
-private data class PlanDay(val key: String, val labelRes: Int)
-
-private val DAYS = listOf(
-    PlanDay("Mon", R.string.day_mon),
-    PlanDay("Tue", R.string.day_tue),
-    PlanDay("Wed", R.string.day_wed),
-    PlanDay("Thu", R.string.day_thu),
-    PlanDay("Fri", R.string.day_fri),
-    PlanDay("Sat", R.string.day_sat),
-    PlanDay("Sun", R.string.day_sun),
+private data class PlanDay(
+    val key: String,
+    val labelRes: Int,
 )
 
+private val DAYS =
+    listOf(
+        PlanDay("Mon", R.string.day_mon),
+        PlanDay("Tue", R.string.day_tue),
+        PlanDay("Wed", R.string.day_wed),
+        PlanDay("Thu", R.string.day_thu),
+        PlanDay("Fri", R.string.day_fri),
+        PlanDay("Sat", R.string.day_sat),
+        PlanDay("Sun", R.string.day_sun),
+    )
+
 @Composable
-fun PlanScreen(vm: AppViewModel) {
+fun planScreen(vm: AppViewModel) {
     val profile = vm.profile
 
     var activeMode by rememberSaveable { mutableStateOf("weekly") } // "weekly" | "marathon" | "race"
@@ -88,26 +91,33 @@ fun PlanScreen(vm: AppViewModel) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         // ── Mode tabs ───────────────────────────────────────────────────────
-        PlanModeTabs(
+        planModeTabs(
             activeMode = activeMode,
-            onModeChange = { activeMode = it }
+            onModeChange = { activeMode = it },
         )
 
         // ── Content area ────────────────────────────────────────────────────
         when (activeMode) {
             "marathon" -> {
-                MarathonPlanScreen(language = language)
+                marathonplanScreen(language = language)
             }
             "race" -> {
-                // Race plan placeholder – delegates to MarathonPlanScreen-style race view
-                RacePlanPlaceholder()
+                // Race plan placeholder – delegates to marathonplanScreen-style race view
+                racePlanPlaceholder()
             }
             else -> {
-                WeeklyPlanContent(vm, profile, weeklyKmText, selectedTarget, selectedDays, injuryFlag, language,
+                weeklyPlanContent(
+                    vm,
+                    profile,
+                    weeklyKmText,
+                    selectedTarget,
+                    selectedDays,
+                    injuryFlag,
+                    language,
                     onWeeklyKmChange = { weeklyKmText = it },
                     onTargetChange = { selectedTarget = it },
                     onDaysChange = { selectedDays = it },
-                    onInjuryChange = { injuryFlag = it }
+                    onInjuryChange = { injuryFlag = it },
                 )
             }
         }
@@ -117,50 +127,60 @@ fun PlanScreen(vm: AppViewModel) {
 // ── Mode tabs row ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun PlanModeTabs(activeMode: String, onModeChange: (String) -> Unit) {
+private fun planModeTabs(
+    activeMode: String,
+    onModeChange: (String) -> Unit,
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        PlanTab(
+        planTab(
             label = stringResource(R.string.plan_mode_weekly),
             selected = activeMode == "weekly",
             onClick = { onModeChange("weekly") },
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
-        PlanTab(
+        planTab(
             label = stringResource(R.string.plan_mode_marathon),
             selected = activeMode == "marathon",
             onClick = { onModeChange("marathon") },
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
-        PlanTab(
+        planTab(
             label = stringResource(R.string.plan_mode_race),
             selected = activeMode == "race",
             onClick = { onModeChange("race") },
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
     }
 }
 
 @Composable
-private fun PlanTab(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun planTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) AppColors.Mint.copy(alpha = 0.18f) else AppColors.Card)
-            .border(1.dp, if (selected) AppColors.Mint.copy(alpha = 0.5f) else AppColors.Border, RoundedCornerShape(10.dp))
-            .clickable { onClick() }
-            .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (selected) AppColors.Mint.copy(alpha = 0.18f) else AppColors.Card)
+                .border(1.dp, if (selected) AppColors.Mint.copy(alpha = 0.5f) else AppColors.Border, RoundedCornerShape(10.dp))
+                .clickable { onClick() }
+                .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             color = if (selected) AppColors.Mint else AppColors.TextSecondary,
             fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
     }
 }
@@ -168,20 +188,23 @@ private fun PlanTab(label: String, selected: Boolean, onClick: () -> Unit, modif
 // ── Race plan placeholder ─────────────────────────────────────────────────────
 
 @Composable
-private fun RacePlanPlaceholder() {
+private fun racePlanPlaceholder() {
     Box(
         modifier = Modifier.fillMaxSize().padding(32.dp),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 stringResource(R.string.race_plan_title),
-                color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.race_plan_subtitle),
-                color = AppColors.TextSecondary, fontSize = 14.sp
+                color = AppColors.TextSecondary,
+                fontSize = 14.sp,
             )
         }
     }
@@ -190,7 +213,7 @@ private fun RacePlanPlaceholder() {
 // ── Weekly plan content ───────────────────────────────────────────────────────
 
 @Composable
-private fun WeeklyPlanContent(
+private fun weeklyPlanContent(
     vm: AppViewModel,
     profile: TesterProfile,
     weeklyKmText: String,
@@ -201,7 +224,7 @@ private fun WeeklyPlanContent(
     onWeeklyKmChange: (String) -> Unit,
     onTargetChange: (String) -> Unit,
     onDaysChange: (Set<String>) -> Unit,
-    onInjuryChange: (Boolean) -> Unit
+    onInjuryChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     var targetDropdownOpen by remember { mutableStateOf(false) }
@@ -209,7 +232,7 @@ private fun WeeklyPlanContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
             Column {
@@ -220,23 +243,26 @@ private fun WeeklyPlanContent(
 
         // ── P1: Weekly Form Recheck card (Marketing alignment) ───────────────
         item {
-            val today = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
+            val today =
+                java.util.Calendar
+                    .getInstance()
+                    .get(java.util.Calendar.DAY_OF_WEEK)
             val isMonday = today == java.util.Calendar.MONDAY
             // For demo/minimal: always show
-            FormRecheckCard(
-                lastScore = null,      // TODO: wire to actual history data
+            formRecheckCard(
+                lastScore = null, // TODO: wire to actual history data
                 thisScore = null,
                 onRecheck = {
                     Toast.makeText(context, context.getString(R.string.form_recheck_no_data), Toast.LENGTH_SHORT).show()
-                }
+                },
             )
         }
 
         // ── Form card ─────────────────────────────────────────────────────────
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            glassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SectionTitle(stringResource(R.string.plan_settings))
+                    sectionTitle(stringResource(R.string.plan_settings))
 
                     // Weekly km
                     OutlinedTextField(
@@ -247,13 +273,14 @@ private fun WeeklyPlanContent(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AppColors.Mint,
-                            unfocusedBorderColor = AppColors.Border,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            cursorColor = AppColors.Mint
-                        )
+                        colors =
+                            OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = AppColors.Mint,
+                                unfocusedBorderColor = AppColors.Border,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                cursorColor = AppColors.Mint,
+                            ),
                     )
 
                     // Goal dropdown
@@ -261,15 +288,16 @@ private fun WeeklyPlanContent(
                         Text(stringResource(R.string.training_goal), color = AppColors.TextSecondary, fontSize = 13.sp)
                         Box {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(AppColors.Navy)
-                                    .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
-                                    .clickable { targetDropdownOpen = true }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AppColors.Navy)
+                                        .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
+                                        .clickable { targetDropdownOpen = true }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(selectedTarget, color = Color.White, fontSize = 15.sp)
                                 Text("▾", color = AppColors.TextMuted, fontSize = 14.sp)
@@ -277,7 +305,7 @@ private fun WeeklyPlanContent(
                             DropdownMenu(
                                 expanded = targetDropdownOpen,
                                 onDismissRequest = { targetDropdownOpen = false },
-                                modifier = Modifier.background(AppColors.Ink)
+                                modifier = Modifier.background(AppColors.Ink),
                             ) {
                                 TRAINING_TARGETS.forEach { target ->
                                     DropdownMenuItem(
@@ -285,7 +313,7 @@ private fun WeeklyPlanContent(
                                         onClick = {
                                             onTargetChange(target)
                                             targetDropdownOpen = false
-                                        }
+                                        },
                                     )
                                 }
                             }
@@ -297,40 +325,43 @@ private fun WeeklyPlanContent(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(stringResource(R.string.available_days), color = AppColors.TextSecondary, fontSize = 13.sp)
                             Text(stringResource(R.string.x_selected, selectedDays.size), color = AppColors.Mint, fontSize = 12.sp)
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             DAYS.forEach { day ->
                                 FilterChip(
                                     selected = day.key in selectedDays,
                                     onClick = {
                                         onDaysChange(
-                                            if (day.key in selectedDays)
+                                            if (day.key in selectedDays) {
                                                 selectedDays - day.key
-                                            else
+                                            } else {
                                                 selectedDays + day.key
+                                            },
                                         )
                                     },
                                     label = { Text(stringResource(day.labelRes), fontSize = 11.sp) },
                                     modifier = Modifier.weight(1f),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = AppColors.Mint.copy(alpha = 0.25f),
-                                        selectedLabelColor = AppColors.Mint,
-                                        containerColor = AppColors.Card,
-                                        labelColor = AppColors.TextSecondary
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = day.key in selectedDays,
-                                        selectedBorderColor = AppColors.Mint.copy(alpha = 0.6f),
-                                        borderColor = AppColors.Border
-                                    )
+                                    colors =
+                                        FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = AppColors.Mint.copy(alpha = 0.25f),
+                                            selectedLabelColor = AppColors.Mint,
+                                            containerColor = AppColors.Card,
+                                            labelColor = AppColors.TextSecondary,
+                                        ),
+                                    border =
+                                        FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = day.key in selectedDays,
+                                            selectedBorderColor = AppColors.Mint.copy(alpha = 0.6f),
+                                            borderColor = AppColors.Border,
+                                        ),
                                 )
                             }
                         }
@@ -340,21 +371,27 @@ private fun WeeklyPlanContent(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column {
-                            Text(stringResource(R.string.injury_pain_flag), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                stringResource(R.string.injury_pain_flag),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
                             Text(stringResource(R.string.injury_pain_desc), color = AppColors.TextMuted, fontSize = 12.sp)
                         }
                         Switch(
                             checked = injuryFlag,
                             onCheckedChange = { onInjuryChange(it) },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.Black,
-                                checkedTrackColor = AppColors.Mint,
-                                uncheckedThumbColor = AppColors.TextMuted,
-                                uncheckedTrackColor = AppColors.Border
-                            )
+                            colors =
+                                SwitchDefaults.colors(
+                                    checkedThumbColor = Color.Black,
+                                    checkedTrackColor = AppColors.Mint,
+                                    uncheckedThumbColor = AppColors.TextMuted,
+                                    uncheckedTrackColor = AppColors.Border,
+                                ),
                         )
                     }
                 }
@@ -374,18 +411,19 @@ private fun WeeklyPlanContent(
                         target = selectedTarget,
                         selectedDays = selectedDays.sortedBy { selected -> DAYS.indexOfFirst { it.key == selected } },
                         injuryFlag = injuryFlag,
-                        language = language
+                        language = language,
                     )
                 },
                 enabled = canGenerate,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AppColors.Mint,
-                    contentColor = Color.Black,
-                    disabledContainerColor = AppColors.Mint.copy(alpha = 0.3f),
-                    disabledContentColor = Color.Black.copy(alpha = 0.5f)
-                )
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Mint,
+                        contentColor = Color.Black,
+                        disabledContainerColor = AppColors.Mint.copy(alpha = 0.3f),
+                        disabledContentColor = Color.Black.copy(alpha = 0.5f),
+                    ),
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
@@ -409,12 +447,13 @@ private fun WeeklyPlanContent(
             item {
                 val msg = (vm.planState as PlanState.Error).message
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(AppColors.Red.copy(alpha = 0.15f))
-                        .border(1.dp, AppColors.Red.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                        .padding(16.dp)
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.Red.copy(alpha = 0.15f))
+                            .border(1.dp, AppColors.Red.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .padding(16.dp),
                 ) {
                     Text(stringResource(R.string.error_prefix, msg), color = AppColors.Red, fontSize = 14.sp)
                 }
@@ -426,25 +465,40 @@ private fun WeeklyPlanContent(
             val plan = (vm.planState as PlanState.Success).plan
 
             item {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                glassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column {
-                                Text(stringResource(R.string.your_training_plan), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                Text(stringResource(R.string.x_run_days_y_km_week, plan.runningDays, plan.plannedWeeklyKm.toInt()), color = AppColors.Mint, fontSize = 13.sp)
+                                Text(
+                                    stringResource(R.string.your_training_plan),
+                                    color = Color.White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    stringResource(R.string.x_run_days_y_km_week, plan.runningDays, plan.plannedWeeklyKm.toInt()),
+                                    color = AppColors.Mint,
+                                    fontSize = 13.sp,
+                                )
                             }
                             if (plan.connectedAnalysisUsed) {
                                 Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(AppColors.Violet.copy(alpha = 0.2f))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    modifier =
+                                        Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(AppColors.Violet.copy(alpha = 0.2f))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                 ) {
-                                    Text(stringResource(R.string.ai_personalized), color = AppColors.Violet, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        stringResource(R.string.ai_personalized),
+                                        color = AppColors.Violet,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
                                 }
                             }
                         }
@@ -454,17 +508,22 @@ private fun WeeklyPlanContent(
             }
 
             items(plan.workouts) { workout ->
-                WorkoutCard(workout)
+                workoutCard(workout)
             }
 
             if (plan.notes.isNotEmpty()) {
                 item {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    glassCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SectionTitle(stringResource(R.string.coach_notes))
+                            sectionTitle(stringResource(R.string.coach_notes))
                             plan.notes.forEach { note ->
                                 Row(verticalAlignment = Alignment.Top) {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = AppColors.Mint, modifier = Modifier.size(14.dp).padding(top = 2.dp))
+                                    Icon(
+                                        Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = AppColors.Mint,
+                                        modifier = Modifier.size(14.dp).padding(top = 2.dp),
+                                    )
                                     Spacer(Modifier.width(8.dp))
                                     Text(note, color = AppColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
                                 }
@@ -477,12 +536,12 @@ private fun WeeklyPlanContent(
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Button(
                         onClick = { vm.resetPlan() },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Card, contentColor = AppColors.TextSecondary)
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Card, contentColor = AppColors.TextSecondary),
                     ) { Text(stringResource(R.string.new_plan)) }
                     // RF-1001: Share plan as image card
                     IconButton(onClick = {
@@ -494,11 +553,12 @@ private fun WeeklyPlanContent(
                             bitmap.recycle()
                             CoroutineScope(Dispatchers.Main).launch {
                                 if (uri != null) {
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "image/png"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
+                                    val shareIntent =
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = "image/png"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
                                     Toast.makeText(context, context.getString(R.string.share_card_saved), Toast.LENGTH_SHORT).show()
                                     context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share)))
                                 } else {
@@ -511,7 +571,7 @@ private fun WeeklyPlanContent(
                             imageVector = Icons.Default.Image,
                             contentDescription = stringResource(R.string.share_card),
                             tint = AppColors.Cyan,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -521,25 +581,27 @@ private fun WeeklyPlanContent(
 }
 
 @Composable
-private fun WorkoutCard(workout: PlannedWorkout) {
+private fun workoutCard(workout: PlannedWorkout) {
     val color = categoryColor(workout.category)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AppColors.Ink)
-            .border(0.5.dp, color.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-            .padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(AppColors.Ink)
+                .border(0.5.dp, color.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Day badge
         Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(color.copy(alpha = 0.2f))
-                .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
+            modifier =
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(color.copy(alpha = 0.2f))
+                    .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
         ) {
             Text(workout.day.take(3), color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
@@ -547,16 +609,26 @@ private fun WorkoutCard(workout: PlannedWorkout) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(workout.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CategoryPill(workout.category, color)
-                IntensityPill(workout.intensity)
+                categoryPill(workout.category, color)
+                intensityPill(workout.intensity)
             }
             Text(workout.details, color = AppColors.TextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 workout.distanceKm?.let {
-                    Text("$it ${stringResource(R.string.km_unit)}", color = AppColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "$it ${stringResource(R.string.km_unit)}",
+                        color = AppColors.Cyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
                 workout.durationMinutes?.let {
-                    Text("$it ${stringResource(R.string.min_unit)}", color = AppColors.Violet, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "$it ${stringResource(R.string.min_unit)}",
+                        color = AppColors.Violet,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
             workout.coachingFocus?.let {
@@ -568,29 +640,35 @@ private fun WorkoutCard(workout: PlannedWorkout) {
 }
 
 @Composable
-internal fun CategoryPill(category: String, color: Color) {
+internal fun categoryPill(
+    category: String,
+    color: Color,
+) {
     Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.15f))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(color.copy(alpha = 0.15f))
+                .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
         Text(category, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 
 @Composable
-internal fun IntensityPill(intensity: String) {
-    val color = when (intensity.lowercase()) {
-        "high", "very high" -> AppColors.Red
-        "medium", "moderate" -> AppColors.Orange
-        else -> AppColors.Mint
-    }
+internal fun intensityPill(intensity: String) {
+    val color =
+        when (intensity.lowercase()) {
+            "high", "very high" -> AppColors.Red
+            "medium", "moderate" -> AppColors.Orange
+            else -> AppColors.Mint
+        }
     Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(color.copy(alpha = 0.12f))
+                .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
         Text(intensity, color = color, fontSize = 11.sp)
     }
@@ -599,46 +677,47 @@ internal fun IntensityPill(intensity: String) {
 // ── P1: Form Recheck Card (Marketing alignment) ────────────────────────────
 
 @Composable
-internal fun FormRecheckCard(
+internal fun formRecheckCard(
     lastScore: Int?,
     thisScore: Int?,
-    onRecheck: () -> Unit
+    onRecheck: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(AppColors.Violet.copy(alpha = 0.12f))
-            .border(1.dp, AppColors.Violet.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-            .clickable { onRecheck() }
-            .padding(16.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(AppColors.Violet.copy(alpha = 0.12f))
+                .border(1.dp, AppColors.Violet.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                .clickable { onRecheck() }
+                .padding(16.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.form_recheck_title),
                         color = Color.White,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.form_recheck_subtitle),
                         color = AppColors.TextSecondary,
                         fontSize = 12.sp,
-                        lineHeight = 16.sp
+                        lineHeight = 16.sp,
                     )
                 }
                 Icon(
                     imageVector = Icons.Default.DirectionsRun,
                     contentDescription = null,
                     tint = AppColors.Violet,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(28.dp),
                 )
             }
 
@@ -646,24 +725,26 @@ internal fun FormRecheckCard(
             if (lastScore != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text(
                         stringResource(R.string.form_recheck_last_score, lastScore),
                         color = AppColors.TextMuted,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
                     )
                     if (thisScore != null) {
                         val diff = thisScore - lastScore
-                        val diffText = if (diff >= 0)
-                            stringResource(R.string.form_recheck_improved, diff)
-                        else
-                            stringResource(R.string.form_recheck_declined, -diff)
+                        val diffText =
+                            if (diff >= 0) {
+                                stringResource(R.string.form_recheck_improved, diff)
+                            } else {
+                                stringResource(R.string.form_recheck_declined, -diff)
+                            }
                         Text(
                             diffText,
                             color = if (diff >= 0) AppColors.Mint else AppColors.Red,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -671,16 +752,17 @@ internal fun FormRecheckCard(
 
             // CTA
             Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(AppColors.Violet.copy(alpha = 0.25f))
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(AppColors.Violet.copy(alpha = 0.25f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Text(
                     stringResource(R.string.form_recheck_cta),
                     color = AppColors.Violet,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }

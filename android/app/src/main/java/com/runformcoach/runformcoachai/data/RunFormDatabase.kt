@@ -15,14 +15,17 @@ import androidx.room.RoomDatabase
         AnalysisHistoryEntity::class,
         SavedPlanEntity::class,
         RunnerProfileEntity::class,
-        FeedbackEntity::class
+        FeedbackEntity::class,
     ],
     version = 2,
-    exportSchema = true
+    exportSchema = true,
 )
 abstract class RunFormDatabase : RoomDatabase() {
     abstract fun analysisDao(): AnalysisDao
+
     abstract fun planDao(): PlanDao
+
     abstract fun profileDao(): ProfileDao
+
     abstract fun feedbackDao(): FeedbackDao
 }

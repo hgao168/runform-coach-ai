@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,7 +51,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(vm: AppViewModel) {
+fun profileScreen(vm: AppViewModel) {
     val context = LocalContext.current
     val profile = vm.profile
     var firstName by rememberSaveable { mutableStateOf(profile.firstName) }
@@ -77,25 +76,27 @@ fun ProfileScreen(vm: AppViewModel) {
     var legLengthCm by rememberSaveable { mutableStateOf(profile.legLengthCm.toFloat()) }
     var shoeBrand by rememberSaveable { mutableStateOf(profile.shoeBrand) }
     var shoeModel by rememberSaveable { mutableStateOf(profile.shoeModel) }
-    val textFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = AppColors.Mint,
-        unfocusedBorderColor = AppColors.Border,
-        focusedTextColor = Color.White,
-        unfocusedTextColor = Color.White,
-        cursorColor = AppColors.Mint,
-        focusedLabelColor = AppColors.Mint,
-        unfocusedLabelColor = AppColors.TextSecondary
-    )
-    val sliderColors = SliderDefaults.colors(
-        thumbColor = AppColors.Mint,
-        activeTrackColor = AppColors.Mint,
-        inactiveTrackColor = AppColors.Border
-    )
+    val textFieldColors =
+        OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = AppColors.Mint,
+            unfocusedBorderColor = AppColors.Border,
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            cursorColor = AppColors.Mint,
+            focusedLabelColor = AppColors.Mint,
+            unfocusedLabelColor = AppColors.TextSecondary,
+        )
+    val sliderColors =
+        SliderDefaults.colors(
+            thumbColor = AppColors.Mint,
+            activeTrackColor = AppColors.Mint,
+            inactiveTrackColor = AppColors.Border,
+        )
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
             Column {
@@ -105,7 +106,7 @@ fun ProfileScreen(vm: AppViewModel) {
         }
 
         item {
-            LanguageSelector(
+            languageSelector(
                 selected = AppLanguageManager.selected(context),
                 onSelected = { language ->
                     AppLanguageManager.setAndRecreate(context, language)
@@ -115,9 +116,9 @@ fun ProfileScreen(vm: AppViewModel) {
 
         // ── Name ──────────────────────────────────────────────────────────────
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            glassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionTitle(stringResource(R.string.identity))
+                    sectionTitle(stringResource(R.string.identity))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedTextField(
                             value = firstName,
@@ -126,7 +127,7 @@ fun ProfileScreen(vm: AppViewModel) {
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                             colors = textFieldColors,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                         )
                         OutlinedTextField(
                             value = lastName,
@@ -135,7 +136,7 @@ fun ProfileScreen(vm: AppViewModel) {
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                             colors = textFieldColors,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                         )
                     }
                     OutlinedTextField(
@@ -144,7 +145,7 @@ fun ProfileScreen(vm: AppViewModel) {
                         label = { Text(stringResource(R.string.nickname_optional)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = textFieldColors
+                        colors = textFieldColors,
                     )
                 }
             }
@@ -152,31 +153,37 @@ fun ProfileScreen(vm: AppViewModel) {
 
         // ── Level & Goal ──────────────────────────────────────────────────────
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            glassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    SectionTitle(stringResource(R.string.runner_profile))
+                    sectionTitle(stringResource(R.string.runner_profile))
 
                     // Level
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(stringResource(R.string.experience_level), color = AppColors.TextSecondary, fontSize = 13.sp)
-                        DropdownField(
+                        dropdownField(
                             value = level,
                             options = RUNNER_LEVELS,
                             expanded = levelDropdownOpen,
                             onExpandedChange = { levelDropdownOpen = it },
-                            onSelect = { level = it; levelDropdownOpen = false }
+                            onSelect = {
+                                level = it
+                                levelDropdownOpen = false
+                            },
                         )
                     }
 
                     // Target
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(stringResource(R.string.training_target), color = AppColors.TextSecondary, fontSize = 13.sp)
-                        DropdownField(
+                        dropdownField(
                             value = target,
                             options = TRAINING_TARGETS,
                             expanded = targetDropdownOpen,
                             onExpandedChange = { targetDropdownOpen = it },
-                            onSelect = { target = it; targetDropdownOpen = false }
+                            onSelect = {
+                                target = it
+                                targetDropdownOpen = false
+                            },
                         )
                     }
                 }
@@ -185,36 +192,36 @@ fun ProfileScreen(vm: AppViewModel) {
 
         // ── Running stats ─────────────────────────────────────────────────────
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            glassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SectionTitle(stringResource(R.string.running_stats))
+                    sectionTitle(stringResource(R.string.running_stats))
 
-                    SliderRow(
+                    sliderRow(
                         label = stringResource(R.string.weekly_mileage),
                         value = weeklyKm,
                         displayValue = stringResource(R.string.profile_km_value, weeklyKm.roundToInt()),
                         range = 0f..120f,
                         onValueChange = { weeklyKm = it },
-                        sliderColors = sliderColors
+                        sliderColors = sliderColors,
                     )
 
-                    SliderRow(
+                    sliderRow(
                         label = stringResource(R.string.running_days_week),
                         value = runningDays,
                         displayValue = stringResource(R.string.profile_days_value, runningDays.roundToInt()),
                         range = 1f..7f,
                         steps = 5,
                         onValueChange = { runningDays = it },
-                        sliderColors = sliderColors
+                        sliderColors = sliderColors,
                     )
 
-                    SliderRow(
+                    sliderRow(
                         label = stringResource(R.string.weekly_exercise_hours),
                         value = exerciseHours,
                         displayValue = stringResource(R.string.profile_hours_value, exerciseHours.roundToInt()),
                         range = 0f..20f,
                         onValueChange = { exerciseHours = it },
-                        sliderColors = sliderColors
+                        sliderColors = sliderColors,
                     )
                 }
             }
@@ -222,26 +229,26 @@ fun ProfileScreen(vm: AppViewModel) {
 
         // ── Body stats ────────────────────────────────────────────────────────
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            glassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SectionTitle(stringResource(R.string.body_stats))
+                    sectionTitle(stringResource(R.string.body_stats))
 
-                    SliderRow(
+                    sliderRow(
                         label = stringResource(R.string.height),
                         value = heightCm,
                         displayValue = stringResource(R.string.profile_cm_value, heightCm.roundToInt()),
                         range = 140f..220f,
                         onValueChange = { heightCm = it },
-                        sliderColors = sliderColors
+                        sliderColors = sliderColors,
                     )
 
-                    SliderRow(
+                    sliderRow(
                         label = stringResource(R.string.weight),
                         value = weightKg,
                         displayValue = stringResource(R.string.profile_kg_value, weightKg.roundToInt()),
                         range = 35f..160f,
                         onValueChange = { weightKg = it },
-                        sliderColors = sliderColors
+                        sliderColors = sliderColors,
                     )
                 }
             }
@@ -249,16 +256,16 @@ fun ProfileScreen(vm: AppViewModel) {
 
         // ── Injury note ───────────────────────────────────────────────────────
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            glassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(stringResource(R.string.injury_medical_note))
+                    sectionTitle(stringResource(R.string.injury_medical_note))
                     OutlinedTextField(
                         value = injuryNote,
                         onValueChange = { injuryNote = it },
                         placeholder = { Text(stringResource(R.string.injury_placeholder), color = AppColors.TextMuted) },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = textFieldColors
+                        colors = textFieldColors,
                     )
                 }
             }
@@ -280,17 +287,18 @@ fun ProfileScreen(vm: AppViewModel) {
                             weightKg = weightKg.toDouble(),
                             target = target,
                             injuryNote = injuryNote,
-                            weeklyExerciseHours = exerciseHours.toDouble()
-                        )
+                            weeklyExerciseHours = exerciseHours.toDouble(),
+                        ),
                     )
                     saved = true
                 },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AppColors.Mint,
-                    contentColor = Color.Black
-                )
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Mint,
+                        contentColor = Color.Black,
+                    ),
             ) {
                 if (saved) {
                     Icon(Icons.Default.Check, contentDescription = null)
@@ -309,10 +317,11 @@ fun ProfileScreen(vm: AppViewModel) {
                 onClick = { showLogoutDialog = true },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AppColors.Red,
-                    contentColor = Color.White
-                )
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Red,
+                        contentColor = Color.White,
+                    ),
             ) {
                 Text(stringResource(R.string.logout), fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
@@ -343,28 +352,33 @@ fun ProfileScreen(vm: AppViewModel) {
                 TextButton(onClick = { showLogoutDialog = false }) {
                     Text(stringResource(R.string.cancel), color = AppColors.TextSecondary)
                 }
-            }
+            },
         )
     }
 }
 
 @Composable
-private fun LanguageSelector(selected: AppLanguage, onSelected: (AppLanguage) -> Unit) {
-    GlassCard(modifier = Modifier.fillMaxWidth().testTag("language_selector")) {
+private fun languageSelector(
+    selected: AppLanguage,
+    onSelected: (AppLanguage) -> Unit,
+) {
+    glassCard(modifier = Modifier.fillMaxWidth().testTag("language_selector")) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionTitle(stringResource(R.string.language))
+            sectionTitle(stringResource(R.string.language))
             AppLanguage.entries.forEach { language ->
-                val label = when (language) {
-                    AppLanguage.SYSTEM -> stringResource(R.string.language_system)
-                    AppLanguage.ENGLISH -> stringResource(R.string.language_english)
-                    AppLanguage.SIMPLIFIED_CHINESE -> stringResource(R.string.language_simplified_chinese)
-                }
+                val label =
+                    when (language) {
+                        AppLanguage.SYSTEM -> stringResource(R.string.language_system)
+                        AppLanguage.ENGLISH -> stringResource(R.string.language_english)
+                        AppLanguage.SIMPLIFIED_CHINESE -> stringResource(R.string.language_simplified_chinese)
+                    }
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("language_${language.name.lowercase()}")
-                        .clickable { onSelected(language) }
-                        .padding(vertical = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("language_${language.name.lowercase()}")
+                            .clickable { onSelected(language) }
+                            .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -377,23 +391,24 @@ private fun LanguageSelector(selected: AppLanguage, onSelected: (AppLanguage) ->
 }
 
 @Composable
-private fun DropdownField(
+private fun dropdownField(
     value: String,
     options: List<String>,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
 ) {
     Box {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onExpandedChange(true) }
-                .background(AppColors.Navy, RoundedCornerShape(10.dp))
-                .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onExpandedChange(true) }
+                    .background(AppColors.Navy, RoundedCornerShape(10.dp))
+                    .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(value, color = Color.White, fontSize = 15.sp)
             Text("▾", color = AppColors.TextMuted, fontSize = 14.sp)
@@ -401,12 +416,12 @@ private fun DropdownField(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            modifier = Modifier.background(AppColors.Ink)
+            modifier = Modifier.background(AppColors.Ink),
         ) {
             options.forEach { opt ->
                 DropdownMenuItem(
                     text = { Text(opt, color = if (opt == value) AppColors.Mint else Color.White) },
-                    onClick = { onSelect(opt) }
+                    onClick = { onSelect(opt) },
                 )
             }
         }
@@ -414,20 +429,20 @@ private fun DropdownField(
 }
 
 @Composable
-private fun SliderRow(
+private fun sliderRow(
     label: String,
     value: Float,
     displayValue: String,
     range: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
     sliderColors: androidx.compose.material3.SliderColors,
-    steps: Int = 0
+    steps: Int = 0,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, color = AppColors.TextSecondary, fontSize = 13.sp)
             Text(displayValue, color = AppColors.Mint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -438,7 +453,7 @@ private fun SliderRow(
             valueRange = range,
             steps = steps,
             colors = sliderColors,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

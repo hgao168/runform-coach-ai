@@ -19,16 +19,11 @@ import androidx.room.PrimaryKey
 data class FeedbackEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
-
     @ColumnInfo(name = "analysis_id")
     val analysisId: String,
-
     val rating: Int,
-
     val comment: String = "",
-
     val synced: Boolean = false,
-
     @ColumnInfo(name = "created_at")
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
 )

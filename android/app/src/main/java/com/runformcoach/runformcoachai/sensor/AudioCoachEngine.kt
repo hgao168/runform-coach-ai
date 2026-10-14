@@ -10,11 +10,11 @@ import java.util.Locale
 
 /** 教练提示类别。 */
 enum class CoachCategory {
-    cadence,
-    verticalOscillation,
-    groundContactTime,
-    trunkLean,
-    general
+    Cadence,
+    VerticalOscillation,
+    GroundContactTime,
+    TrunkLean,
+    General,
 }
 
 /**
@@ -29,7 +29,7 @@ data class CoachPrompt(
     val text: String,
     val language: String = "en",
     val priority: Int = 0,
-    val category: CoachCategory = CoachCategory.general
+    val category: CoachCategory = CoachCategory.General,
 )
 
 // ── AudioCoachEngine ─────────────────────────────────────────────────────────
@@ -52,7 +52,7 @@ class AudioCoachEngine(
     /** 语言代码 ("en", "zh", "nl")。默认 "en"。 */
     language: String = "en",
     /** 两次语音提示之间的最小秒数 (限制 5–60)。 */
-    val minIntervalSeconds: Int = 15
+    val minIntervalSeconds: Int = 15,
 ) {
     companion object {
         private const val TAG = "AudioCoachEngine"
@@ -94,28 +94,33 @@ class AudioCoachEngine(
     }
 
     private fun initTTS() {
-        tts = TextToSpeech(context) { status ->
-            ttsInitialized = (status == TextToSpeech.SUCCESS)
-            if (ttsInitialized) {
-                tts?.language = resolveLocale(language)
-                Log.i(TAG, "TTS 初始化成功, 语言: ${tts?.language}")
-            } else {
-                Log.e(TAG, "TTS 初始化失败, status=$status")
+        tts =
+            TextToSpeech(context) { status ->
+                ttsInitialized = (status == TextToSpeech.SUCCESS)
+                if (ttsInitialized) {
+                    tts?.language = resolveLocale(language)
+                    Log.i(TAG, "TTS 初始化成功, 语言: ${tts?.language}")
+                } else {
+                    Log.e(TAG, "TTS 初始化失败, status=$status")
+                }
             }
-        }
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                isSpeaking = true
-            }
-            override fun onDone(utteranceId: String?) {
-                isSpeaking = false
-            }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                isSpeaking = false
-                Log.w(TAG, "TTS 播报错误, utteranceId=$utteranceId")
-            }
-        })
+        tts?.setOnUtteranceProgressListener(
+            object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    isSpeaking = true
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    isSpeaking = false
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    isSpeaking = false
+                    Log.w(TAG, "TTS 播报错误, utteranceId=$utteranceId")
+                }
+            },
+        )
     }
 
     // ── 公开 API ──────────────────────────────────────────────────────────────
@@ -132,7 +137,7 @@ class AudioCoachEngine(
         cadence: CadenceSample?,
         gait: GaitSnapshot?,
         targetCadence: Double = 170.0,
-        elapsedSeconds: Double = 0.0
+        elapsedSeconds: Double = 0.0,
     ) {
         // 强制间隔
         val now = System.currentTimeMillis()
@@ -167,32 +172,38 @@ class AudioCoachEngine(
         if (gait != null) {
             // 垂直振幅
             if (gait.verticalOscillationCm > 10.0) {
-                prompts.add(makeGaitPrompt(
-                    CoachCategory.verticalOscillation,
-                    value = gait.verticalOscillationCm,
-                    unit = "cm",
-                    threshold = 10.0
-                ))
+                prompts.add(
+                    makeGaitPrompt(
+                        CoachCategory.VerticalOscillation,
+                        value = gait.verticalOscillationCm,
+                        unit = "cm",
+                        threshold = 10.0,
+                    ),
+                )
             }
 
             // 触地时间
             if (gait.groundContactTimeMs > 300) {
-                prompts.add(makeGaitPrompt(
-                    CoachCategory.groundContactTime,
-                    value = gait.groundContactTimeMs,
-                    unit = "ms",
-                    threshold = 300.0
-                ))
+                prompts.add(
+                    makeGaitPrompt(
+                        CoachCategory.GroundContactTime,
+                        value = gait.groundContactTimeMs,
+                        unit = "ms",
+                        threshold = 300.0,
+                    ),
+                )
             }
 
             // 躯干倾角
             if (kotlin.math.abs(gait.trunkLeanDegrees) > 12) {
-                prompts.add(makeGaitPrompt(
-                    CoachCategory.trunkLean,
-                    value = gait.trunkLeanDegrees,
-                    unit = "degrees",
-                    threshold = 12.0
-                ))
+                prompts.add(
+                    makeGaitPrompt(
+                        CoachCategory.TrunkLean,
+                        value = gait.trunkLeanDegrees,
+                        unit = "degrees",
+                        threshold = 12.0,
+                    ),
+                )
             }
         }
 
@@ -266,33 +277,40 @@ class AudioCoachEngine(
 
     // ── 提示工厂方法 ─────────────────────────────────────────────────────────
 
-    private fun makeCadencePrompt(delta: Double, direction: String): CoachPrompt {
+    private fun makeCadencePrompt(
+        delta: Double,
+        direction: String,
+    ): CoachPrompt {
         val absDelta = kotlin.math.abs(delta).toInt()
         val priority = if (absDelta > 25) 2 else 1
 
-        val text = when (language) {
-            "zh" -> if (direction == "low") {
-                "步频偏低，加快节奏，小步快跑。"
-            } else {
-                "步频偏快，放慢节奏，加大步幅。"
+        val text =
+            when (language) {
+                "zh" ->
+                    if (direction == "low") {
+                        "步频偏低，加快节奏，小步快跑。"
+                    } else {
+                        "步频偏快，放慢节奏，加大步幅。"
+                    }
+                "nl" ->
+                    if (direction == "low") {
+                        "Cadans te laag. Verhoog je pasfrequentie met kortere passen."
+                    } else {
+                        "Cadans te hoog. Verlaag je tempo en verleng je passen."
+                    }
+                else ->
+                    if (direction == "low") {
+                        "Cadence is $absDelta steps low. Shorten your stride and pick up the tempo."
+                    } else {
+                        "Cadence is $absDelta steps high. Lengthen your stride and settle into a rhythm."
+                    }
             }
-            "nl" -> if (direction == "low") {
-                "Cadans te laag. Verhoog je pasfrequentie met kortere passen."
-            } else {
-                "Cadans te hoog. Verlaag je tempo en verleng je passen."
-            }
-            else -> if (direction == "low") {
-                "Cadence is $absDelta steps low. Shorten your stride and pick up the tempo."
-            } else {
-                "Cadence is $absDelta steps high. Lengthen your stride and settle into a rhythm."
-            }
-        }
 
         return CoachPrompt(
             text = text,
             language = language,
             priority = priority,
-            category = CoachCategory.cadence
+            category = CoachCategory.Cadence,
         )
     }
 
@@ -300,46 +318,59 @@ class AudioCoachEngine(
         category: CoachCategory,
         value: Double,
         unit: String,
-        threshold: Double
+        threshold: Double,
     ): CoachPrompt {
-        val text = when (language) {
-            "zh" -> when (category) {
-                CoachCategory.verticalOscillation ->
-                    "垂直振幅偏高，收紧核心，减少上下跳动。"
-                CoachCategory.groundContactTime ->
-                    "触地时间偏长，加快脚步转换，提高步频。"
-                CoachCategory.trunkLean ->
-                    if (value > 0) "身体前倾过多，稍微挺直上身。"
-                    else "身体后仰，稍微前倾利用重力。"
-                else -> "调整跑姿。"
+        val text =
+            when (language) {
+                "zh" ->
+                    when (category) {
+                        CoachCategory.VerticalOscillation ->
+                            "垂直振幅偏高，收紧核心，减少上下跳动。"
+                        CoachCategory.GroundContactTime ->
+                            "触地时间偏长，加快脚步转换，提高步频。"
+                        CoachCategory.TrunkLean ->
+                            if (value > 0) {
+                                "身体前倾过多，稍微挺直上身。"
+                            } else {
+                                "身体后仰，稍微前倾利用重力。"
+                            }
+                        else -> "调整跑姿。"
+                    }
+                "nl" ->
+                    when (category) {
+                        CoachCategory.VerticalOscillation ->
+                            "Te veel verticale beweging. Span je core aan en loop efficiënter."
+                        CoachCategory.GroundContactTime ->
+                            "Grondcontact te lang. Verhoog je pasfrequentie voor een lichtere landing."
+                        CoachCategory.TrunkLean ->
+                            if (value > 0) {
+                                "Je leunt te ver voorover. Richt je bovenlichaam iets op."
+                            } else {
+                                "Je leunt achterover. Helling iets naar voren voor betere voortstuwing."
+                            }
+                        else -> "Pas je houding aan."
+                    }
+                else ->
+                    when (category) {
+                        CoachCategory.VerticalOscillation ->
+                            "Reduce bounce. Engage your core and land softly."
+                        CoachCategory.GroundContactTime ->
+                            "Ground contact too long. Quick, light steps."
+                        CoachCategory.TrunkLean ->
+                            if (value > 0) {
+                                "Leaning too far forward. Straighten up slightly."
+                            } else {
+                                "Leaning back. Tilt forward slightly from the ankles."
+                            }
+                        else -> "Adjust your form."
+                    }
             }
-            "nl" -> when (category) {
-                CoachCategory.verticalOscillation ->
-                    "Te veel verticale beweging. Span je core aan en loop efficiënter."
-                CoachCategory.groundContactTime ->
-                    "Grondcontact te lang. Verhoog je pasfrequentie voor een lichtere landing."
-                CoachCategory.trunkLean ->
-                    if (value > 0) "Je leunt te ver voorover. Richt je bovenlichaam iets op."
-                    else "Je leunt achterover. Helling iets naar voren voor betere voortstuwing."
-                else -> "Pas je houding aan."
-            }
-            else -> when (category) {
-                CoachCategory.verticalOscillation ->
-                    "Reduce bounce. Engage your core and land softly."
-                CoachCategory.groundContactTime ->
-                    "Ground contact too long. Quick, light steps."
-                CoachCategory.trunkLean ->
-                    if (value > 0) "Leaning too far forward. Straighten up slightly."
-                    else "Leaning back. Tilt forward slightly from the ankles."
-                else -> "Adjust your form."
-            }
-        }
 
         return CoachPrompt(
             text = text,
             language = language,
             priority = 1,
-            category = category
+            category = category,
         )
     }
 
@@ -349,11 +380,10 @@ class AudioCoachEngine(
      * 将语言代码映射到 Android [Locale]。
      * "zh" → Simplified Chinese, "nl" → Dutch, 否则 → English US。
      */
-    private fun resolveLocale(lang: String): Locale {
-        return when (lang) {
+    private fun resolveLocale(lang: String): Locale =
+        when (lang) {
             "zh" -> Locale.SIMPLIFIED_CHINESE
             "nl" -> Locale("nl", "NL")
             else -> Locale.US
         }
-    }
 }

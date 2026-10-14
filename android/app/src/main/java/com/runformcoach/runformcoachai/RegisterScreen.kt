@@ -3,8 +3,8 @@ package com.runformcoach.runformcoachai
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,7 +54,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.stringResource
 
 // ── Password strength enum ─────────────────────────────────────────────────────
 
@@ -72,10 +72,10 @@ enum class PasswordStrength { WEAK, MEDIUM, STRONG }
  * @param onNavigateToLogin Called when user taps "已有账号？去登录".
  */
 @Composable
-fun RegisterScreen(
+fun registerScreen(
     vm: AppViewModel,
     onRegisterSuccess: () -> Unit,
-    onNavigateToLogin: () -> Unit
+    onNavigateToLogin: () -> Unit,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -88,11 +88,15 @@ fun RegisterScreen(
 
     val loginState = vm.loginState
     val isLoading = loginState is LoginState.Loading
-    val validationMessages = listOf(
-        stringResource(R.string.enter_email), stringResource(R.string.enter_valid_email),
-        stringResource(R.string.enter_password), stringResource(R.string.password_too_short),
-        stringResource(R.string.confirm_password_error), stringResource(R.string.passwords_mismatch),
-    )
+    val validationMessages =
+        listOf(
+            stringResource(R.string.enter_email),
+            stringResource(R.string.enter_valid_email),
+            stringResource(R.string.enter_password),
+            stringResource(R.string.password_too_short),
+            stringResource(R.string.confirm_password_error),
+            stringResource(R.string.passwords_mismatch),
+        )
 
     // Clear local error when API state changes
     val apiError = (loginState as? LoginState.Error)?.message
@@ -103,38 +107,41 @@ fun RegisterScreen(
         vm.resetLoginState()
     }
 
-    AppBackground {
+    appBackground {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Center,
         ) {
             // ── Header ──────────────────────────────────────────────────────────
             Text(
                 text = stringResource(R.string.register),
                 color = Color.White,
                 fontSize = 28.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.register_subtitle),
                 color = AppColors.TextSecondary,
-                fontSize = 14.sp
+                fontSize = 14.sp,
             )
             Spacer(Modifier.height(32.dp))
 
             // ── Form Card ───────────────────────────────────────────────────────
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            glassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-
                     // -- Nickname (optional) --
                     OutlinedTextField(
                         value = nickname,
-                        onValueChange = { nickname = it; localError = null },
+                        onValueChange = {
+                            nickname = it
+                            localError = null
+                        },
                         label = { Text(stringResource(R.string.nickname_optional)) },
                         placeholder = { Text(stringResource(R.string.nickname_hint), color = AppColors.TextMuted) },
                         leadingIcon = {
@@ -143,13 +150,16 @@ fun RegisterScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         colors = textFieldColors(),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     )
 
                     // -- Email --
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it; localError = null },
+                        onValueChange = {
+                            email = it
+                            localError = null
+                        },
                         label = { Text(stringResource(R.string.email)) },
                         placeholder = { Text("you@example.com", color = AppColors.TextMuted) },
                         leadingIcon = {
@@ -158,16 +168,20 @@ fun RegisterScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         colors = textFieldColors(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Next
-                        )
+                        keyboardOptions =
+                            KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Next,
+                            ),
                     )
 
                     // -- Password --
                     OutlinedTextField(
                         value = password,
-                        onValueChange = { password = it; localError = null },
+                        onValueChange = {
+                            password = it
+                            localError = null
+                        },
                         label = { Text(stringResource(R.string.password)) },
                         placeholder = { Text(stringResource(R.string.password_hint), color = AppColors.TextMuted) },
                         leadingIcon = {
@@ -177,8 +191,11 @@ fun RegisterScreen(
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = stringResource(if (passwordVisible) R.string.hide_password else R.string.show_password),
-                                    tint = AppColors.TextSecondary
+                                    contentDescription =
+                                        stringResource(
+                                            if (passwordVisible) R.string.hide_password else R.string.show_password,
+                                        ),
+                                    tint = AppColors.TextSecondary,
                                 )
                             }
                         },
@@ -186,25 +203,29 @@ fun RegisterScreen(
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                         colors = textFieldColors(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Next
-                        )
+                        keyboardOptions =
+                            KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Next,
+                            ),
                     )
 
                     // -- Password strength indicator --
                     AnimatedVisibility(
                         visible = password.isNotEmpty(),
                         enter = fadeIn(),
-                        exit = fadeOut()
+                        exit = fadeOut(),
                     ) {
-                        PasswordStrengthBar(password)
+                        passwordStrengthBar(password)
                     }
 
                     // -- Confirm Password --
                     OutlinedTextField(
                         value = confirmPassword,
-                        onValueChange = { confirmPassword = it; localError = null },
+                        onValueChange = {
+                            confirmPassword = it
+                            localError = null
+                        },
                         label = { Text(stringResource(R.string.confirm_password)) },
                         placeholder = { Text(stringResource(R.string.confirm_password_hint), color = AppColors.TextMuted) },
                         leadingIcon = {
@@ -214,8 +235,11 @@ fun RegisterScreen(
                             IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
                                 Icon(
                                     if (confirmPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = stringResource(if (confirmPasswordVisible) R.string.hide_password else R.string.show_password),
-                                    tint = AppColors.TextSecondary
+                                    contentDescription =
+                                        stringResource(
+                                            if (confirmPasswordVisible) R.string.hide_password else R.string.show_password,
+                                        ),
+                                    tint = AppColors.TextSecondary,
                                 )
                             }
                         },
@@ -223,14 +247,16 @@ fun RegisterScreen(
                         visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                         colors = textFieldColors(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = { focusManager.clearFocus() }
-                        ),
-                        isError = confirmPassword.isNotEmpty() && password != confirmPassword
+                        keyboardOptions =
+                            KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done,
+                            ),
+                        keyboardActions =
+                            KeyboardActions(
+                                onDone = { focusManager.clearFocus() },
+                            ),
+                        isError = confirmPassword.isNotEmpty() && password != confirmPassword,
                     )
 
                     // -- Confirm password match hint --
@@ -238,7 +264,7 @@ fun RegisterScreen(
                         Text(
                             text = stringResource(R.string.passwords_mismatch),
                             color = AppColors.Red,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
                         )
                     }
 
@@ -255,26 +281,28 @@ fun RegisterScreen(
                             vm.register(
                                 email = email.trim().lowercase(),
                                 password = password,
-                                nickname = nickname
+                                nickname = nickname,
                             )
                         },
                         enabled = !isLoading,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AppColors.Mint,
-                            contentColor = Color.Black,
-                            disabledContainerColor = AppColors.Mint.copy(alpha = 0.4f),
-                            disabledContentColor = Color.Black.copy(alpha = 0.5f)
-                        )
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = AppColors.Mint,
+                                contentColor = Color.Black,
+                                disabledContainerColor = AppColors.Mint.copy(alpha = 0.4f),
+                                disabledContentColor = Color.Black.copy(alpha = 0.5f),
+                            ),
                     ) {
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
                                 color = Color.Black,
-                                strokeWidth = 2.dp
+                                strokeWidth = 2.dp,
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(stringResource(R.string.registering), fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -289,7 +317,7 @@ fun RegisterScreen(
             AnimatedVisibility(
                 visible = localError != null || apiError != null,
                 enter = fadeIn(),
-                exit = fadeOut()
+                exit = fadeOut(),
             ) {
                 val errorText = apiError ?: localError ?: ""
                 Text(
@@ -297,9 +325,10 @@ fun RegisterScreen(
                     color = AppColors.Red,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .padding(top = 16.dp)
-                        .fillMaxWidth()
+                    modifier =
+                        Modifier
+                            .padding(top = 16.dp)
+                            .fillMaxWidth(),
                 )
             }
 
@@ -308,12 +337,12 @@ fun RegisterScreen(
             // ── Bottom link to login ─────────────────────────────────────────────
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.Center,
             ) {
                 Text(
                     text = stringResource(R.string.have_account),
                     color = AppColors.TextSecondary,
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
                 )
                 TextButton(onClick = {
                     vm.resetLoginState()
@@ -323,7 +352,7 @@ fun RegisterScreen(
                         text = stringResource(R.string.go_to_login),
                         color = AppColors.Mint,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -336,48 +365,53 @@ fun RegisterScreen(
 // ── Password Strength Bar ──────────────────────────────────────────────────────
 
 @Composable
-private fun PasswordStrengthBar(password: String) {
+private fun passwordStrengthBar(password: String) {
     val strength = evaluatePasswordStrength(password)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             repeat(3) { index ->
-                val isActive = when (strength) {
-                    PasswordStrength.WEAK -> index == 0
-                    PasswordStrength.MEDIUM -> index <= 1
-                    PasswordStrength.STRONG -> true
-                }
-                val color = when {
-                    !isActive -> AppColors.Border
-                    strength == PasswordStrength.WEAK -> AppColors.Red
-                    strength == PasswordStrength.MEDIUM -> AppColors.Orange
-                    strength == PasswordStrength.STRONG -> AppColors.Green
-                    else -> AppColors.Border
-                }
+                val isActive =
+                    when (strength) {
+                        PasswordStrength.WEAK -> index == 0
+                        PasswordStrength.MEDIUM -> index <= 1
+                        PasswordStrength.STRONG -> true
+                    }
+                val color =
+                    when {
+                        !isActive -> AppColors.Border
+                        strength == PasswordStrength.WEAK -> AppColors.Red
+                        strength == PasswordStrength.MEDIUM -> AppColors.Orange
+                        strength == PasswordStrength.STRONG -> AppColors.Green
+                        else -> AppColors.Border
+                    }
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(4.dp)
-                        .background(color, RoundedCornerShape(2.dp))
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .height(4.dp)
+                            .background(color, RoundedCornerShape(2.dp)),
                 )
             }
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = when (strength) {
-                PasswordStrength.WEAK -> stringResource(R.string.password_strength_weak)
-                PasswordStrength.MEDIUM -> stringResource(R.string.password_strength_medium)
-                PasswordStrength.STRONG -> stringResource(R.string.password_strength_strong)
-            },
-            color = when (strength) {
-                PasswordStrength.WEAK -> AppColors.Red
-                PasswordStrength.MEDIUM -> AppColors.Orange
-                PasswordStrength.STRONG -> AppColors.Green
-            },
-            fontSize = 11.sp
+            text =
+                when (strength) {
+                    PasswordStrength.WEAK -> stringResource(R.string.password_strength_weak)
+                    PasswordStrength.MEDIUM -> stringResource(R.string.password_strength_medium)
+                    PasswordStrength.STRONG -> stringResource(R.string.password_strength_strong)
+                },
+            color =
+                when (strength) {
+                    PasswordStrength.WEAK -> AppColors.Red
+                    PasswordStrength.MEDIUM -> AppColors.Orange
+                    PasswordStrength.STRONG -> AppColors.Green
+                },
+            fontSize = 11.sp,
         )
     }
 }
@@ -399,7 +433,12 @@ private fun evaluatePasswordStrength(password: String): PasswordStrength {
     }
 }
 
-private fun validateInputs(email: String, password: String, confirmPassword: String, messages: List<String>): String? {
+private fun validateInputs(
+    email: String,
+    password: String,
+    confirmPassword: String,
+    messages: List<String>,
+): String? {
     val trimmedEmail = email.trim()
     if (trimmedEmail.isEmpty()) return messages[0]
     if (!isValidEmail(trimmedEmail)) return messages[1]
@@ -424,17 +463,18 @@ private fun isValidEmail(email: String): Boolean {
 }
 
 @Composable
-private fun textFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AppColors.Mint,
-    unfocusedBorderColor = AppColors.Border,
-    focusedTextColor = Color.White,
-    unfocusedTextColor = Color.White,
-    cursorColor = AppColors.Mint,
-    focusedLabelColor = AppColors.Mint,
-    unfocusedLabelColor = AppColors.TextSecondary,
-    focusedLeadingIconColor = AppColors.Mint,
-    unfocusedLeadingIconColor = AppColors.TextSecondary,
-    errorBorderColor = AppColors.Red,
-    errorTextColor = AppColors.Red,
-    errorLabelColor = AppColors.Red
-)
+private fun textFieldColors() =
+    OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = AppColors.Mint,
+        unfocusedBorderColor = AppColors.Border,
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        cursorColor = AppColors.Mint,
+        focusedLabelColor = AppColors.Mint,
+        unfocusedLabelColor = AppColors.TextSecondary,
+        focusedLeadingIconColor = AppColors.Mint,
+        unfocusedLeadingIconColor = AppColors.TextSecondary,
+        errorBorderColor = AppColors.Red,
+        errorTextColor = AppColors.Red,
+        errorLabelColor = AppColors.Red,
+    )

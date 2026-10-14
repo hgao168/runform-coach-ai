@@ -20,10 +20,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,7 +40,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,9 +56,9 @@ private val DAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 /** Full marathon plan screen with setup, generation, phase view and week view. */
 @Composable
-fun MarathonPlanScreen(
+fun marathonplanScreen(
     vm: MarathonPlanViewModel = hiltViewModel(),
-    language: String = "en"
+    language: String = "en",
 ) {
     // Keep language in sync so VM can use it for API calls
     vm.language = language
@@ -70,12 +68,12 @@ fun MarathonPlanScreen(
 
     if (plan is MarathonGenState.Idle || plan is MarathonGenState.Error) {
         // ── Setup view ─────────────────────────────────────────────────
-        MarathonSetupContent(vm, plan)
+        marathonSetupContent(vm, plan)
     } else if (plan is MarathonGenState.Loading) {
         // ── Loading overlay ─────────────────────────────────────────────
         Box(
             modifier = Modifier.fillMaxSize().padding(32.dp),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = AppColors.Mint, modifier = Modifier.size(48.dp))
@@ -85,7 +83,7 @@ fun MarathonPlanScreen(
         }
     } else if (plan is MarathonGenState.Success && marathonPlan != null) {
         // ── Result view ─────────────────────────────────────────────────
-        MarathonResultContent(vm, marathonPlan)
+        marathonResultContent(vm, marathonPlan)
     }
 }
 
@@ -94,9 +92,9 @@ fun MarathonPlanScreen(
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun MarathonSetupContent(
+private fun marathonSetupContent(
     vm: MarathonPlanViewModel,
-    planState: MarathonGenState
+    planState: MarathonGenState,
 ) {
     var majorDropdownOpen by remember { mutableStateOf(false) }
     var weeksDropdownOpen by remember { mutableStateOf(false) }
@@ -105,7 +103,7 @@ private fun MarathonSetupContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // ── Title ──────────────────────────────────────────────────────────
         item {
@@ -117,42 +115,45 @@ private fun MarathonSetupContent(
 
         // ── Form card ──────────────────────────────────────────────────────
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            glassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SectionTitle(stringResource(R.string.plan_settings))
+                    sectionTitle(stringResource(R.string.plan_settings))
 
                     // ── Race selection ─────────────────────────────────────
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(stringResource(R.string.select_race), color = AppColors.TextSecondary, fontSize = 13.sp)
                         Box {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(AppColors.Navy)
-                                    .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
-                                    .clickable { majorDropdownOpen = true }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AppColors.Navy)
+                                        .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
+                                        .clickable { majorDropdownOpen = true }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val displayName = when (vm.selectedMajor) {
-                                    "Custom" -> stringResource(R.string.marathon_custom)
-                                    else -> vm.selectedMajor
-                                }
+                                val displayName =
+                                    when (vm.selectedMajor) {
+                                        "Custom" -> stringResource(R.string.marathon_custom)
+                                        else -> vm.selectedMajor
+                                    }
                                 Text(displayName, color = Color.White, fontSize = 15.sp)
                                 Text("▾", color = AppColors.TextMuted, fontSize = 14.sp)
                             }
                             DropdownMenu(
                                 expanded = majorDropdownOpen,
                                 onDismissRequest = { majorDropdownOpen = false },
-                                modifier = Modifier.background(AppColors.Ink)
+                                modifier = Modifier.background(AppColors.Ink),
                             ) {
                                 MARATHON_MAJORS.forEach { major ->
-                                    val label = when (major) {
-                                        "Custom" -> stringResource(R.string.marathon_custom)
-                                        else -> major
-                                    }
+                                    val label =
+                                        when (major) {
+                                            "Custom" -> stringResource(R.string.marathon_custom)
+                                            else -> major
+                                        }
                                     DropdownMenuItem(
                                         text = {
                                             Text(label, color = if (major == vm.selectedMajor) AppColors.Mint else Color.White)
@@ -160,7 +161,7 @@ private fun MarathonSetupContent(
                                         onClick = {
                                             vm.selectedMajor = major
                                             majorDropdownOpen = false
-                                        }
+                                        },
                                     )
                                 }
                             }
@@ -175,13 +176,14 @@ private fun MarathonSetupContent(
                             label = { Text(stringResource(R.string.marathon_race_name), color = AppColors.TextSecondary) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AppColors.Mint,
-                                unfocusedBorderColor = AppColors.Border,
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                cursorColor = AppColors.Mint
-                            )
+                            colors =
+                                OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = AppColors.Mint,
+                                    unfocusedBorderColor = AppColors.Border,
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    cursorColor = AppColors.Mint,
+                                ),
                         )
                     }
 
@@ -193,13 +195,14 @@ private fun MarathonSetupContent(
                         placeholder = { Text(stringResource(R.string.target_time_hint), color = AppColors.TextMuted) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AppColors.Mint,
-                            unfocusedBorderColor = AppColors.Border,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            cursorColor = AppColors.Mint
-                        )
+                        colors =
+                            OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = AppColors.Mint,
+                                unfocusedBorderColor = AppColors.Border,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                cursorColor = AppColors.Mint,
+                            ),
                     )
 
                     // ── Plan weeks picker ───────────────────────────────────
@@ -207,39 +210,41 @@ private fun MarathonSetupContent(
                         Text(stringResource(R.string.plan_duration), color = AppColors.TextSecondary, fontSize = 13.sp)
                         Box {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(AppColors.Navy)
-                                    .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
-                                    .clickable { weeksDropdownOpen = true }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AppColors.Navy)
+                                        .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
+                                        .clickable { weeksDropdownOpen = true }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     stringResource(R.string.x_weeks, vm.planWeeks),
-                                    color = Color.White, fontSize = 15.sp
+                                    color = Color.White,
+                                    fontSize = 15.sp,
                                 )
                                 Text("▾", color = AppColors.TextMuted, fontSize = 14.sp)
                             }
                             DropdownMenu(
                                 expanded = weeksDropdownOpen,
                                 onDismissRequest = { weeksDropdownOpen = false },
-                                modifier = Modifier.background(AppColors.Ink)
+                                modifier = Modifier.background(AppColors.Ink),
                             ) {
                                 listOf(12, 16).forEach { weeks ->
                                     DropdownMenuItem(
                                         text = {
                                             Text(
                                                 stringResource(R.string.x_weeks, weeks),
-                                                color = if (weeks == vm.planWeeks) AppColors.Mint else Color.White
+                                                color = if (weeks == vm.planWeeks) AppColors.Mint else Color.White,
                                             )
                                         },
                                         onClick = {
                                             vm.planWeeks = weeks
                                             weeksDropdownOpen = false
-                                        }
+                                        },
                                     )
                                 }
                             }
@@ -251,15 +256,16 @@ private fun MarathonSetupContent(
                         Text(stringResource(R.string.training_level), color = AppColors.TextSecondary, fontSize = 13.sp)
                         Box {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(AppColors.Navy)
-                                    .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
-                                    .clickable { levelDropdownOpen = true }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AppColors.Navy)
+                                        .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
+                                        .clickable { levelDropdownOpen = true }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(vm.trainingLevel, color = Color.White, fontSize = 15.sp)
                                 Text("▾", color = AppColors.TextMuted, fontSize = 14.sp)
@@ -267,7 +273,7 @@ private fun MarathonSetupContent(
                             DropdownMenu(
                                 expanded = levelDropdownOpen,
                                 onDismissRequest = { levelDropdownOpen = false },
-                                modifier = Modifier.background(AppColors.Ink)
+                                modifier = Modifier.background(AppColors.Ink),
                             ) {
                                 TRAINING_LEVELS.forEach { level ->
                                     DropdownMenuItem(
@@ -277,7 +283,7 @@ private fun MarathonSetupContent(
                                         onClick = {
                                             vm.trainingLevel = level
                                             levelDropdownOpen = false
-                                        }
+                                        },
                                     )
                                 }
                             }
@@ -293,13 +299,14 @@ private fun MarathonSetupContent(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AppColors.Mint,
-                            unfocusedBorderColor = AppColors.Border,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            cursorColor = AppColors.Mint
-                        )
+                        colors =
+                            OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = AppColors.Mint,
+                                unfocusedBorderColor = AppColors.Border,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                cursorColor = AppColors.Mint,
+                            ),
                     )
 
                     // ── Day chips ───────────────────────────────────────────
@@ -307,42 +314,47 @@ private fun MarathonSetupContent(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(stringResource(R.string.available_days), color = AppColors.TextSecondary, fontSize = 13.sp)
                             Text(
                                 stringResource(R.string.x_selected, vm.selectedDays.size),
-                                color = AppColors.Mint, fontSize = 12.sp
+                                color = AppColors.Mint,
+                                fontSize = 12.sp,
                             )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             DAYS.indices.forEach { i ->
                                 val selected = i in vm.selectedDays
                                 FilterChip(
                                     selected = selected,
                                     onClick = {
-                                        vm.selectedDays = if (selected)
-                                            vm.selectedDays - i
-                                        else
-                                            vm.selectedDays + i
+                                        vm.selectedDays =
+                                            if (selected) {
+                                                vm.selectedDays - i
+                                            } else {
+                                                vm.selectedDays + i
+                                            }
                                     },
                                     label = { Text(DAYS[i], fontSize = 11.sp) },
                                     modifier = Modifier.weight(1f),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = AppColors.Mint.copy(alpha = 0.25f),
-                                        selectedLabelColor = AppColors.Mint,
-                                        containerColor = AppColors.Card,
-                                        labelColor = AppColors.TextSecondary
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = selected,
-                                        selectedBorderColor = AppColors.Mint.copy(alpha = 0.6f),
-                                        borderColor = AppColors.Border
-                                    )
+                                    colors =
+                                        FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = AppColors.Mint.copy(alpha = 0.25f),
+                                            selectedLabelColor = AppColors.Mint,
+                                            containerColor = AppColors.Card,
+                                            labelColor = AppColors.TextSecondary,
+                                        ),
+                                    border =
+                                        FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = selected,
+                                            selectedBorderColor = AppColors.Mint.copy(alpha = 0.6f),
+                                            borderColor = AppColors.Border,
+                                        ),
                                 )
                             }
                         }
@@ -352,21 +364,27 @@ private fun MarathonSetupContent(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column {
-                            Text(stringResource(R.string.injury_pain_flag), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                stringResource(R.string.injury_pain_flag),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
                             Text(stringResource(R.string.injury_pain_desc), color = AppColors.TextMuted, fontSize = 12.sp)
                         }
                         Switch(
                             checked = vm.injuryFlag,
                             onCheckedChange = { vm.injuryFlag = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.Black,
-                                checkedTrackColor = AppColors.Mint,
-                                uncheckedThumbColor = AppColors.TextMuted,
-                                uncheckedTrackColor = AppColors.Border
-                            )
+                            colors =
+                                SwitchDefaults.colors(
+                                    checkedThumbColor = Color.Black,
+                                    checkedTrackColor = AppColors.Mint,
+                                    uncheckedThumbColor = AppColors.TextMuted,
+                                    uncheckedTrackColor = AppColors.Border,
+                                ),
                         )
                     }
                 }
@@ -383,12 +401,13 @@ private fun MarathonSetupContent(
                 enabled = canGenerate,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AppColors.Mint,
-                    contentColor = Color.Black,
-                    disabledContainerColor = AppColors.Mint.copy(alpha = 0.3f),
-                    disabledContentColor = Color.Black.copy(alpha = 0.5f)
-                )
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Mint,
+                        contentColor = Color.Black,
+                        disabledContainerColor = AppColors.Mint.copy(alpha = 0.3f),
+                        disabledContentColor = Color.Black.copy(alpha = 0.5f),
+                    ),
             ) {
                 Icon(Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -405,16 +424,18 @@ private fun MarathonSetupContent(
         if (planState is MarathonGenState.Error) {
             item {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(AppColors.Red.copy(alpha = 0.15f))
-                        .border(1.dp, AppColors.Red.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                        .padding(16.dp)
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.Red.copy(alpha = 0.15f))
+                            .border(1.dp, AppColors.Red.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .padding(16.dp),
                 ) {
                     Text(
                         stringResource(R.string.error_prefix, planState.message),
-                        color = AppColors.Red, fontSize = 14.sp
+                        color = AppColors.Red,
+                        fontSize = 14.sp,
                     )
                 }
             }
@@ -427,35 +448,42 @@ private fun MarathonSetupContent(
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun MarathonResultContent(vm: MarathonPlanViewModel, marathonPlan: MarathonPlan) {
+private fun marathonResultContent(
+    vm: MarathonPlanViewModel,
+    marathonPlan: MarathonPlan,
+) {
     val phaseLabels = phaseLabels()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // ── Header card ────────────────────────────────────────────────────
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            glassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column {
                             Text(
                                 stringResource(R.string.marathon_plan_title),
-                                color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
                             )
                             Text(
                                 marathonPlan.race + " · " + marathonPlan.planProfile,
-                                color = AppColors.Mint, fontSize = 13.sp
+                                color = AppColors.Mint,
+                                fontSize = 13.sp,
                             )
                             Text(
                                 stringResource(R.string.total_weeks, marathonPlan.totalWeeks),
-                                color = AppColors.TextSecondary, fontSize = 12.sp
+                                color = AppColors.TextSecondary,
+                                fontSize = 12.sp,
                             )
                         }
                     }
@@ -467,19 +495,19 @@ private fun MarathonResultContent(vm: MarathonPlanViewModel, marathonPlan: Marat
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ModeChip(
+                modeChip(
                     label = stringResource(R.string.phase_view),
                     selected = vm.viewMode == "phases",
                     onClick = { vm.viewMode = "phases" },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
-                ModeChip(
+                modeChip(
                     label = stringResource(R.string.week_view),
                     selected = vm.viewMode == "weeks",
                     onClick = { vm.viewMode = "weeks" },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -491,12 +519,12 @@ private fun MarathonResultContent(vm: MarathonPlanViewModel, marathonPlan: Marat
                 items(boundaries, key = { it.id }) { boundary ->
                     val phaseName = phaseLabels[boundary.label] ?: boundary.label
                     val isSelected = vm.selectedPhase == boundary.label
-                    MarathonPhaseCard(
+                    marathonPhaseCard(
                         phaseName = phaseName,
                         boundary = boundary,
                         weeks = marathonPlan.weeks.filter { it.phase == boundary.label },
                         isSelected = isSelected,
-                        onClick = { vm.selectPhase(boundary.label) }
+                        onClick = { vm.selectPhase(boundary.label) },
                     )
                 }
             }
@@ -508,11 +536,11 @@ private fun MarathonResultContent(vm: MarathonPlanViewModel, marathonPlan: Marat
             items(sortedWeeks, key = { it.week }) { week ->
                 val weekIdx = week.week - 1 // 0-based index
                 val isExpanded = weekIdx in vm.expandedWeeks
-                MarathonWeekCard(
+                marathonWeekCard(
                     week = week,
                     phaseLabels = phaseLabels,
                     isExpanded = isExpanded,
-                    onToggle = { vm.toggleWeekExpanded(weekIdx) }
+                    onToggle = { vm.toggleWeekExpanded(weekIdx) },
                 )
             }
         }
@@ -522,10 +550,11 @@ private fun MarathonResultContent(vm: MarathonPlanViewModel, marathonPlan: Marat
             Button(
                 onClick = { vm.resetPlan() },
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AppColors.Card,
-                    contentColor = AppColors.TextSecondary
-                )
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Card,
+                        contentColor = AppColors.TextSecondary,
+                    ),
             ) { Text(stringResource(R.string.new_plan)) }
         }
     }
@@ -537,50 +566,55 @@ private fun MarathonResultContent(vm: MarathonPlanViewModel, marathonPlan: Marat
 
 /** Card showing a training phase summary (Base, Build, Peak, Taper). */
 @Composable
-private fun MarathonPhaseCard(
+private fun marathonPhaseCard(
     phaseName: String,
     boundary: MarathonPhaseLink,
     weeks: List<MarathonPlanWeek>,
     isSelected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
-    val borderColor = when {
-        isSelected -> AppColors.Mint
-        boundary.label.lowercase().contains("base") -> AppColors.Cyan.copy(alpha = 0.5f)
-        boundary.label.lowercase().contains("build") -> AppColors.Orange.copy(alpha = 0.5f)
-        boundary.label.lowercase().contains("peak") -> AppColors.Violet.copy(alpha = 0.5f)
-        boundary.label.lowercase().contains("taper") -> AppColors.Green.copy(alpha = 0.5f)
-        else -> AppColors.Border
-    }
+    val borderColor =
+        when {
+            isSelected -> AppColors.Mint
+            boundary.label.lowercase().contains("base") -> AppColors.Cyan.copy(alpha = 0.5f)
+            boundary.label.lowercase().contains("build") -> AppColors.Orange.copy(alpha = 0.5f)
+            boundary.label.lowercase().contains("peak") -> AppColors.Violet.copy(alpha = 0.5f)
+            boundary.label.lowercase().contains("taper") -> AppColors.Green.copy(alpha = 0.5f)
+            else -> AppColors.Border
+        }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AppColors.Ink)
-            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-            .clickable { onClick() }
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(AppColors.Ink)
+                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                .clickable { onClick() }
+                .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(phaseName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Icon(
                 if (isSelected) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                 contentDescription = null,
                 tint = AppColors.TextMuted,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(20.dp),
             )
         }
 
         // Week range
         Text(
-            "W${boundary.startWeek} – W${boundary.endWeek}  (${boundary.endWeek - boundary.startWeek + 1} ${stringResource(R.string.week_view).lowercase().replace(" view", "s")})",
-            color = AppColors.TextSecondary, fontSize = 12.sp
+            "W${boundary.startWeek} – W${boundary.endWeek}  (${boundary.endWeek - boundary.startWeek + 1} ${stringResource(
+                R.string.week_view,
+            ).lowercase().replace(" view", "s")})",
+            color = AppColors.TextSecondary,
+            fontSize = 12.sp,
         )
 
         // KM progression
@@ -600,25 +634,30 @@ private fun MarathonPhaseCard(
             Spacer(Modifier.height(4.dp))
             weeks.sortedBy { it.week }.forEach { w ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         stringResource(R.string.week_label, w.week),
-                        color = AppColors.Mint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                        color = AppColors.Mint,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Column(horizontalAlignment = Alignment.End) {
                         Text("${w.targetKm.toInt()} km", color = Color.White, fontSize = 12.sp)
                         Text(
                             stringResource(R.string.long_run, w.longRunKm),
-                            color = AppColors.TextSecondary, fontSize = 11.sp
+                            color = AppColors.TextSecondary,
+                            fontSize = 11.sp,
                         )
                     }
                     Text(
                         "${w.workouts.size} workouts",
-                        color = AppColors.TextMuted, fontSize = 11.sp
+                        color = AppColors.TextMuted,
+                        fontSize = 11.sp,
                     )
                 }
             }
@@ -628,34 +667,37 @@ private fun MarathonPhaseCard(
 
 /** Card showing a single marathon training week with its workouts. */
 @Composable
-private fun MarathonWeekCard(
+private fun marathonWeekCard(
     week: MarathonPlanWeek,
     phaseLabels: Map<String, String>,
     isExpanded: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
 ) {
     val phaseName = phaseLabels[week.phase] ?: week.phase
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AppColors.Ink)
-            .border(0.5.dp, AppColors.Border, RoundedCornerShape(14.dp))
-            .clickable { onToggle() }
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(AppColors.Ink)
+                .border(0.5.dp, AppColors.Border, RoundedCornerShape(14.dp))
+                .clickable { onToggle() }
+                .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         // ── Week header ────────────────────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
                 Text(
                     stringResource(R.string.week_label, week.week),
-                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
                 )
                 Text(phaseName, color = AppColors.TextSecondary, fontSize = 12.sp)
             }
@@ -664,7 +706,8 @@ private fun MarathonWeekCard(
                     Text("${week.targetKm.toInt()} km", color = AppColors.Mint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         stringResource(R.string.long_run, week.longRunKm),
-                        color = AppColors.TextSecondary, fontSize = 11.sp
+                        color = AppColors.TextSecondary,
+                        fontSize = 11.sp,
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -672,7 +715,7 @@ private fun MarathonWeekCard(
                     if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null,
                     tint = AppColors.TextMuted,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -680,7 +723,7 @@ private fun MarathonWeekCard(
         // ── Phase / KM bar ─────────────────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("${week.workouts.size} workouts", color = AppColors.TextMuted, fontSize = 11.sp)
         }
@@ -693,7 +736,7 @@ private fun MarathonWeekCard(
         if (isExpanded && week.workouts.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             week.workouts.forEach { workout ->
-                MarathonWorkoutCard(workout)
+                marathonworkoutCard(workout)
             }
         }
     }
@@ -701,36 +744,39 @@ private fun MarathonWeekCard(
 
 /** Marathon-specific workout card highlighting LSD, pace run, recovery run etc. */
 @Composable
-private fun MarathonWorkoutCard(workout: PlannedWorkout) {
+private fun marathonworkoutCard(workout: PlannedWorkout) {
     val color = categoryColor(workout.category)
-    val dayLabel = when (workout.day.lowercase().take(3)) {
-        "mon" -> stringResource(R.string.day_mon)
-        "tue" -> stringResource(R.string.day_tue)
-        "wed" -> stringResource(R.string.day_wed)
-        "thu" -> stringResource(R.string.day_thu)
-        "fri" -> stringResource(R.string.day_fri)
-        "sat" -> stringResource(R.string.day_sat)
-        "sun" -> stringResource(R.string.day_sun)
-        else -> workout.day.take(3)
-    }
+    val dayLabel =
+        when (workout.day.lowercase().take(3)) {
+            "mon" -> stringResource(R.string.day_mon)
+            "tue" -> stringResource(R.string.day_tue)
+            "wed" -> stringResource(R.string.day_wed)
+            "thu" -> stringResource(R.string.day_thu)
+            "fri" -> stringResource(R.string.day_fri)
+            "sat" -> stringResource(R.string.day_sat)
+            "sun" -> stringResource(R.string.day_sun)
+            else -> workout.day.take(3)
+        }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AppColors.DarkCard)
-            .border(0.5.dp, color.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
-            .padding(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(AppColors.darkCard)
+                .border(0.5.dp, color.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Day badge
         Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(color.copy(alpha = 0.2f))
-                .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center
+            modifier =
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(color.copy(alpha = 0.2f))
+                    .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center,
         ) {
             Text(dayLabel, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
@@ -738,16 +784,26 @@ private fun MarathonWorkoutCard(workout: PlannedWorkout) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(workout.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MarathonCategoryPill(workout.category, color)
-                IntensityPill(workout.intensity)
+                marathonCategoryPill(workout.category, color)
+                intensityPill(workout.intensity)
             }
             Text(workout.details, color = AppColors.TextSecondary, fontSize = 11.sp, lineHeight = 15.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 workout.distanceKm?.let {
-                    Text("${it}${stringResource(R.string.km_unit)}", color = AppColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${it}${stringResource(R.string.km_unit)}",
+                        color = AppColors.Cyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
                 workout.durationMinutes?.let {
-                    Text("${it}${stringResource(R.string.min_unit)}", color = AppColors.Violet, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${it}${stringResource(R.string.min_unit)}",
+                        color = AppColors.Violet,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
             workout.coachingFocus?.let {
@@ -760,21 +816,26 @@ private fun MarathonWorkoutCard(workout: PlannedWorkout) {
 
 /** Category pill with marathon-specific labels (LSD, pace run, recovery, etc.). */
 @Composable
-private fun MarathonCategoryPill(category: String, color: Color) {
-    val label = when (category.lowercase().trim()) {
-        "long run", "long" -> "LSD"
-        "tempo", "tempo run" -> "Pace"
-        "recovery", "rest" -> "Recovery"
-        "easy run", "easy" -> "Easy"
-        "intervals", "interval", "speed" -> "Speed"
-        "strength", "strength & mobility", "mobility" -> "Strength"
-        else -> category
-    }
+private fun marathonCategoryPill(
+    category: String,
+    color: Color,
+) {
+    val label =
+        when (category.lowercase().trim()) {
+            "long run", "long" -> "LSD"
+            "tempo", "tempo run" -> "Pace"
+            "recovery", "rest" -> "Recovery"
+            "easy run", "easy" -> "Easy"
+            "intervals", "interval", "speed" -> "Speed"
+            "strength", "strength & mobility", "mobility" -> "Strength"
+            else -> category
+        }
     Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(color.copy(alpha = 0.15f))
-            .padding(horizontal = 6.dp, vertical = 1.dp)
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(5.dp))
+                .background(color.copy(alpha = 0.15f))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
     ) {
         Text(label, color = color, fontSize = 10.sp, fontWeight = FontWeight.Medium)
     }
@@ -782,40 +843,42 @@ private fun MarathonCategoryPill(category: String, color: Color) {
 
 /** View mode toggle chip (Phase View / Week View). */
 @Composable
-private fun ModeChip(
+private fun modeChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) AppColors.Mint.copy(alpha = 0.18f) else AppColors.Card)
-            .border(1.dp, if (selected) AppColors.Mint.copy(alpha = 0.5f) else AppColors.Border, RoundedCornerShape(10.dp))
-            .clickable { onClick() }
-            .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (selected) AppColors.Mint.copy(alpha = 0.18f) else AppColors.Card)
+                .border(1.dp, if (selected) AppColors.Mint.copy(alpha = 0.5f) else AppColors.Border, RoundedCornerShape(10.dp))
+                .clickable { onClick() }
+                .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             color = if (selected) AppColors.Mint else AppColors.TextSecondary,
             fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
     }
 }
 
 /** Map phase API labels to Chinese or English display names. */
 @Composable
-private fun phaseLabels(): Map<String, String> = mapOf(
-    "Base Phase" to stringResource(R.string.phase_base),
-    "Build Phase" to stringResource(R.string.phase_build),
-    "Peak Phase" to stringResource(R.string.phase_peak),
-    "Taper Phase" to stringResource(R.string.phase_taper),
-    // Chinese labels from API responses
-    "基础期" to stringResource(R.string.phase_base),
-    "强化期" to stringResource(R.string.phase_build),
-    "巅峰期" to stringResource(R.string.phase_peak),
-    "减量期" to stringResource(R.string.phase_taper)
-)
+private fun phaseLabels(): Map<String, String> =
+    mapOf(
+        "Base Phase" to stringResource(R.string.phase_base),
+        "Build Phase" to stringResource(R.string.phase_build),
+        "Peak Phase" to stringResource(R.string.phase_peak),
+        "Taper Phase" to stringResource(R.string.phase_taper),
+        // Chinese labels from API responses
+        "基础期" to stringResource(R.string.phase_base),
+        "强化期" to stringResource(R.string.phase_build),
+        "巅峰期" to stringResource(R.string.phase_peak),
+        "减量期" to stringResource(R.string.phase_taper),
+    )
