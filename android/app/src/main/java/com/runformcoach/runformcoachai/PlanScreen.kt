@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -75,6 +77,12 @@ val PLAN_DAYS =
         PlanDay("Sat", R.string.day_sat),
         PlanDay("Sun", R.string.day_sun),
     )
+
+const val RUN_DAY_TOUCH_TARGET_DP = 48
+const val RUN_DAY_SPACING_DP = 4
+
+fun runDayRowWidthDp(dayCount: Int = PLAN_DAYS.size): Int =
+    dayCount * RUN_DAY_TOUCH_TARGET_DP + (dayCount - 1).coerceAtLeast(0) * RUN_DAY_SPACING_DP
 
 @Composable
 fun planScreen(vm: AppViewModel) {
@@ -553,16 +561,19 @@ fun runDaySelector(
     testTagPrefix: String,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().testTag("${testTagPrefix}_row"),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .testTag("${testTagPrefix}_row"),
+        horizontalArrangement = Arrangement.spacedBy(RUN_DAY_SPACING_DP.dp),
     ) {
         PLAN_DAYS.forEach { day ->
             val selected = day.key in selectedDays
             Box(
                 modifier =
                     Modifier
-                        .weight(1f)
-                        .height(48.dp)
+                        .size(RUN_DAY_TOUCH_TARGET_DP.dp)
                         .testTag("${testTagPrefix}_${day.key.lowercase()}")
                         .toggleable(
                             value = selected,

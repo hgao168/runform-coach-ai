@@ -37,8 +37,8 @@ android {
         applicationId = "com.runformcoach.runformcoachai"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.5"
+        versionCode = 6
+        versionName = "1.6"
 
         buildConfigField("String", "STAGING_URL", "\"https://runform-coach-ai-staging.up.railway.app/\"")
         buildConfigField("String", "PRODUCTION_URL", "\"https://api.runformcoach.com/\"")
