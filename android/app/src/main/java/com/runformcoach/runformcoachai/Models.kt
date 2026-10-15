@@ -46,6 +46,7 @@ data class TesterProfile(
     var level: String = "Beginner",
     var weeklyMileageKm: Double = 15.0,
     var runningDaysPerWeek: Int = 3,
+    var selectedRunDays: List<String> = emptyList(),
     var heightCm: Double = 170.0,
     var weightKg: Double = 70.0,
     var target: String = "General Fitness",
@@ -94,6 +95,14 @@ data class TesterProfile(
 
 val RUNNER_LEVELS = listOf("Beginner", "Intermediate", "Advanced")
 val TRAINING_TARGETS = listOf("5K", "10K", "Half Marathon", "Marathon", "General Fitness")
+
+val RUN_DAY_KEYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+val DEFAULT_RUN_DAYS = setOf("Mon", "Wed", "Fri")
+
+fun resolvedRunDays(profile: TesterProfile): Set<String> {
+    val savedDays = RUN_DAY_KEYS.filterTo(linkedSetOf()) { it in profile.selectedRunDays }
+    return savedDays.ifEmpty { DEFAULT_RUN_DAYS }
+}
 
 // ── Training Plan ─────────────────────────────────────────────────────────────
 

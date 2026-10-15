@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -30,8 +31,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -50,7 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -59,12 +60,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-private data class PlanDay(
+data class PlanDay(
     val key: String,
     val labelRes: Int,
 )
 
-private val DAYS =
+val PLAN_DAYS =
     listOf(
         PlanDay("Mon", R.string.day_mon),
         PlanDay("Tue", R.string.day_tue),
@@ -84,7 +85,6 @@ fun planScreen(vm: AppViewModel) {
     var weeklyKmText by rememberSaveable { mutableStateOf(profile.weeklyMileageKm.toInt().toString()) }
     var selectedTarget by rememberSaveable { mutableStateOf(profile.target) }
     var targetDropdownOpen by remember { mutableStateOf(false) }
-    var selectedDays by rememberSaveable { mutableStateOf(setOf<String>()) }
     var injuryFlag by rememberSaveable { mutableStateOf(profile.injuryNote.isNotBlank()) }
 
     val language = AppLanguageManager.effectiveLanguageCode(LocalContext.current)
@@ -111,12 +111,12 @@ fun planScreen(vm: AppViewModel) {
                     profile,
                     weeklyKmText,
                     selectedTarget,
-                    selectedDays,
+                    vm.planSelectedDays,
                     injuryFlag,
                     language,
                     onWeeklyKmChange = { weeklyKmText = it },
                     onTargetChange = { selectedTarget = it },
-                    onDaysChange = { selectedDays = it },
+                    onDaysChange = vm::updatePlanSelectedDays,
                     onInjuryChange = { injuryFlag = it },
                 )
             }
@@ -330,41 +330,7 @@ private fun weeklyPlanContent(
                             Text(stringResource(R.string.available_days), color = AppColors.TextSecondary, fontSize = 13.sp)
                             Text(stringResource(R.string.x_selected, selectedDays.size), color = AppColors.Mint, fontSize = 12.sp)
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            DAYS.forEach { day ->
-                                FilterChip(
-                                    selected = day.key in selectedDays,
-                                    onClick = {
-                                        onDaysChange(
-                                            if (day.key in selectedDays) {
-                                                selectedDays - day.key
-                                            } else {
-                                                selectedDays + day.key
-                                            },
-                                        )
-                                    },
-                                    label = { Text(stringResource(day.labelRes), fontSize = 11.sp) },
-                                    modifier = Modifier.weight(1f),
-                                    colors =
-                                        FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = AppColors.Mint.copy(alpha = 0.25f),
-                                            selectedLabelColor = AppColors.Mint,
-                                            containerColor = AppColors.Card,
-                                            labelColor = AppColors.TextSecondary,
-                                        ),
-                                    border =
-                                        FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = day.key in selectedDays,
-                                            selectedBorderColor = AppColors.Mint.copy(alpha = 0.6f),
-                                            borderColor = AppColors.Border,
-                                        ),
-                                )
-                            }
-                        }
+                        runDaySelector(selectedDays, onDaysChange, "plan_day")
                     }
 
                     // Injury toggle
@@ -409,7 +375,7 @@ private fun weeklyPlanContent(
                     vm.generatePlan(
                         weeklyKm = weeklyKm,
                         target = selectedTarget,
-                        selectedDays = selectedDays.sortedBy { selected -> DAYS.indexOfFirst { it.key == selected } },
+                        selectedDays = selectedDays.sortedBy { selected -> PLAN_DAYS.indexOfFirst { it.key == selected } },
                         injuryFlag = injuryFlag,
                         language = language,
                     )
@@ -574,6 +540,59 @@ private fun weeklyPlanContent(
                             modifier = Modifier.size(22.dp),
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun runDaySelector(
+    selectedDays: Set<String>,
+    onDaysChange: (Set<String>) -> Unit,
+    testTagPrefix: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("${testTagPrefix}_row"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        PLAN_DAYS.forEach { day ->
+            val selected = day.key in selectedDays
+            Box(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("${testTagPrefix}_${day.key.lowercase()}")
+                        .toggleable(
+                            value = selected,
+                            role = Role.Checkbox,
+                            onValueChange = {
+                                onDaysChange(if (selected) selectedDays - day.key else selectedDays + day.key)
+                            },
+                        ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) AppColors.Mint.copy(alpha = 0.25f) else AppColors.Card)
+                            .border(
+                                1.dp,
+                                if (selected) AppColors.Mint.copy(alpha = 0.6f) else AppColors.Border,
+                                RoundedCornerShape(10.dp),
+                            ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(day.labelRes),
+                        color = if (selected) AppColors.Mint else AppColors.TextSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
                 }
             }
         }

@@ -319,6 +319,7 @@ class AppViewModelTest {
                     lastName = "Runner",
                     level = "Advanced",
                     weeklyMileageKm = 50.0,
+                    selectedRunDays = listOf("Tue", "Thu"),
                 )
             viewModel.updateProfile(newProfile)
             advanceUntilIdle()
@@ -326,6 +327,7 @@ class AppViewModelTest {
             assertEquals("Test Runner", viewModel.profile.displayName)
             assertEquals("Advanced", viewModel.profile.level)
             assertEquals(50.0, viewModel.profile.weeklyMileageKm, 0.001)
+            assertEquals(setOf("Tue", "Thu"), viewModel.planSelectedDays)
 
             coVerify(exactly = 1) { profileDao.upsert(any()) }
         }
@@ -333,7 +335,12 @@ class AppViewModelTest {
     @Test
     fun `loads profile from Room on init`() =
         runTest {
-            val storedProfile = TesterProfile(firstName = "Jane", level = "Intermediate")
+            val storedProfile =
+                TesterProfile(
+                    firstName = "Jane",
+                    level = "Intermediate",
+                    selectedRunDays = listOf("Mon", "Fri", "Sun"),
+                )
             val entity =
                 RunnerProfileEntity(
                     id = 1,
@@ -350,6 +357,7 @@ class AppViewModelTest {
 
             assertEquals("Jane", viewModel.profile.firstName)
             assertEquals("Intermediate", viewModel.profile.level)
+            assertEquals(setOf("Mon", "Fri", "Sun"), viewModel.planSelectedDays)
         }
 
     @Test
@@ -365,5 +373,16 @@ class AppViewModelTest {
             assertEquals("Runner", viewModel.profile.displayName)
             assertEquals("Beginner", viewModel.profile.level)
             assertEquals(15.0, viewModel.profile.weeklyMileageKm, 0.001)
+            assertEquals(setOf("Mon", "Wed", "Fri"), viewModel.planSelectedDays)
+        }
+
+    @Test
+    fun `plan day keys remain stable when app language changes`() =
+        runTest {
+            viewModel.updatePlanSelectedDays(setOf("Sun", "Tue"))
+
+            every { languagePreferences.getString("language", null) } returns "zh-CN"
+
+            assertEquals(setOf("Tue", "Sun"), viewModel.planSelectedDays)
         }
 }

@@ -62,7 +62,7 @@ fun profileScreen(vm: AppViewModel) {
     var target by rememberSaveable { mutableStateOf(profile.target) }
     var targetDropdownOpen by remember { mutableStateOf(false) }
     var weeklyKm by rememberSaveable { mutableStateOf(profile.weeklyMileageKm.toFloat()) }
-    var runningDays by rememberSaveable { mutableStateOf(profile.runningDaysPerWeek.toFloat()) }
+    var selectedRunDays by rememberSaveable(profile.selectedRunDays) { mutableStateOf(resolvedRunDays(profile)) }
     var heightCm by rememberSaveable { mutableStateOf(profile.heightCm.toFloat()) }
     var weightKg by rememberSaveable { mutableStateOf(profile.weightKg.toFloat()) }
     var exerciseHours by rememberSaveable { mutableStateOf(profile.weeklyExerciseHours.toFloat()) }
@@ -205,15 +205,18 @@ fun profileScreen(vm: AppViewModel) {
                         sliderColors = sliderColors,
                     )
 
-                    sliderRow(
-                        label = stringResource(R.string.running_days_week),
-                        value = runningDays,
-                        displayValue = stringResource(R.string.profile_days_value, runningDays.roundToInt()),
-                        range = 1f..7f,
-                        steps = 5,
-                        onValueChange = { runningDays = it },
-                        sliderColors = sliderColors,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            stringResource(R.string.running_days_week),
+                            color = AppColors.TextSecondary,
+                            fontSize = 13.sp,
+                        )
+                        runDaySelector(
+                            selectedRunDays,
+                            { updatedDays -> if (updatedDays.isNotEmpty()) selectedRunDays = updatedDays },
+                            "profile_day",
+                        )
+                    }
 
                     sliderRow(
                         label = stringResource(R.string.weekly_exercise_hours),
@@ -282,7 +285,8 @@ fun profileScreen(vm: AppViewModel) {
                             nickname = nickname,
                             level = level,
                             weeklyMileageKm = weeklyKm.toDouble(),
-                            runningDaysPerWeek = runningDays.roundToInt(),
+                            runningDaysPerWeek = selectedRunDays.size,
+                            selectedRunDays = RUN_DAY_KEYS.filter { it in selectedRunDays },
                             heightCm = heightCm.toDouble(),
                             weightKg = weightKg.toDouble(),
                             target = target,

@@ -124,6 +124,9 @@ class AppViewModel
         var profile by mutableStateOf(TesterProfile())
             private set
 
+        var planSelectedDays by mutableStateOf(DEFAULT_RUN_DAYS)
+            private set
+
         // ── History Tab ───────────────────────────────────────────────────────────
 
         var history by mutableStateOf<List<AnalysisHistoryItem>>(emptyList())
@@ -530,7 +533,7 @@ class AppViewModel
         // ── Profile (Room-backed) ─────────────────────────────────────────────────
 
         fun updateProfile(updated: TesterProfile) {
-            profile = updated
+            applyProfile(updated)
             viewModelScope.launch(Dispatchers.IO) {
                 profileDao.upsert(
                     RunnerProfileEntity(
@@ -542,6 +545,15 @@ class AppViewModel
             }
         }
 
+        fun updatePlanSelectedDays(days: Set<String>) {
+            planSelectedDays = RUN_DAY_KEYS.filterTo(linkedSetOf()) { it in days }
+        }
+
+        private fun applyProfile(updated: TesterProfile) {
+            profile = updated
+            planSelectedDays = resolvedRunDays(updated)
+        }
+
         private suspend fun loadProfile() {
             val entity =
                 withContext(Dispatchers.IO) {
@@ -550,7 +562,7 @@ class AppViewModel
             entity?.let {
                 runCatching {
                     gson.fromJson(it.profileJson, TesterProfile::class.java)
-                }.onSuccess { profile = it }
+                }.onSuccess(::applyProfile)
             }
         }
 
