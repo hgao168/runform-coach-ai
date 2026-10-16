@@ -101,7 +101,11 @@ private fun marathonSetupContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("marathon_setup_list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding =
+            PaddingValues(
+                horizontal = PLAN_DAY_PAGE_HORIZONTAL_PADDING_DP.dp,
+                vertical = 16.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // ── Title ──────────────────────────────────────────────────────────

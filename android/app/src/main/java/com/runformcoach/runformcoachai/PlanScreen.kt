@@ -80,6 +80,7 @@ val PLAN_DAYS =
 
 const val RUN_DAY_TOUCH_TARGET_DP = 48
 const val RUN_DAY_SPACING_DP = 0
+const val PLAN_DAY_PAGE_HORIZONTAL_PADDING_DP = 12
 
 fun runDayRowWidthDp(dayCount: Int = PLAN_DAYS.size): Int =
     dayCount * RUN_DAY_TOUCH_TARGET_DP + (dayCount - 1).coerceAtLeast(0) * RUN_DAY_SPACING_DP
@@ -241,7 +242,7 @@ private fun weeklyPlanContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = PLAN_DAY_PAGE_HORIZONTAL_PADDING_DP.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {

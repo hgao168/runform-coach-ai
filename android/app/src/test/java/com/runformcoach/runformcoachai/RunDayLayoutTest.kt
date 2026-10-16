@@ -13,11 +13,19 @@ class RunDayLayoutTest {
     @Test
     fun `seven day row fits common width and scrolls only below physical minimum`() {
         val commonPhoneWidthDp = 360
-        val planHorizontalPaddingDp = 24
         val narrowPhoneWidthDp = 320
+        val totalHorizontalPaddingDp = PLAN_DAY_PAGE_HORIZONTAL_PADDING_DP * 2
 
         assertEquals(336, runDayRowWidthDp())
-        assertTrue(runDayRowWidthDp() <= commonPhoneWidthDp - planHorizontalPaddingDp)
-        assertTrue(runDayRowWidthDp() > narrowPhoneWidthDp - planHorizontalPaddingDp)
+        assertTrue(runDayRowWidthDp() <= commonPhoneWidthDp - totalHorizontalPaddingDp)
+        assertTrue(runDayRowWidthDp() > narrowPhoneWidthDp - totalHorizontalPaddingDp)
+    }
+
+    @Test
+    fun `marathon day row uses enough content width at 360dp`() {
+        val marathonContentWidthDp = 360 - (PLAN_DAY_PAGE_HORIZONTAL_PADDING_DP * 2)
+
+        assertEquals(336, marathonContentWidthDp)
+        assertEquals(runDayRowWidthDp(), marathonContentWidthDp)
     }
 }

@@ -45,19 +45,21 @@ object VideoCompressor {
             var decoder: MediaCodec? = null
             var decoder2: MediaCodec? = null
             var encoder: MediaCodec? = null
+            var tempInput: File? = null
 
             try {
                 context.contentResolver.openInputStream(inputUri)?.use { inputStream ->
                     // Copy to a temp file first (extractor needs a file path or fd)
-                    val tempInput = File.createTempFile("input_", ".mp4", context.cacheDir)
-                    tempInput.outputStream().use { output -> inputStream.copyTo(output) }
+                    tempInput = File.createTempFile("input_", ".mp4", context.cacheDir)
+                    val inputFile = checkNotNull(tempInput)
+                    inputFile.outputStream().use { output -> inputStream.copyTo(output) }
 
-                    extractor.setDataSource(tempInput.absolutePath)
+                    extractor.setDataSource(inputFile.absolutePath)
 
                     val videoTrackIndex = findVideoTrack(extractor)
                     if (videoTrackIndex < 0) {
                         // No video track — just return the original as-is
-                        tempInput.renameTo(outputFile)
+                        inputFile.renameTo(outputFile)
                         onProgress(1f)
                         return@withContext outputFile
                     }
@@ -254,9 +256,6 @@ object VideoCompressor {
                     muxer.release()
                     extractor.release()
 
-                    // Clean up temp input
-                    tempInput.delete()
-
                     onProgress(1f)
                 } ?: run {
                     // Fallback: cannot open stream, copy as-is
@@ -294,6 +293,8 @@ object VideoCompressor {
                 }
                 onProgress(1f)
                 return@withContext fallback
+            } finally {
+                tempInput?.delete()
             }
 
             outputFile
