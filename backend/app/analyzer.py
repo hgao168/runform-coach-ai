@@ -28,6 +28,40 @@ def _parse_llm_json(raw: str | None, context: str) -> dict:
         logger.error("%s: malformed JSON from LLM: %s | payload: %s", context, exc, snippet)
         raise RuntimeError(f"{context}: LLM returned invalid JSON.") from exc
 
+
+def _request_video_analysis(client: OpenAI, messages: list[dict]) -> dict:
+    """Request vision analysis, retrying once only for unusable model content."""
+    last_error: RuntimeError | None = None
+    for attempt in range(2):
+        response = client.chat.completions.create(
+            model="gpt-4o",
+            messages=messages,
+            max_tokens=4000,
+            temperature=0.2,
+            response_format={"type": "json_object"},
+        )
+        choice = response.choices[0] if response.choices else None
+        raw = choice.message.content if choice else None
+        try:
+            return _parse_llm_json(raw, "analyze_running_video")
+        except RuntimeError as exc:
+            last_error = exc
+            usage = getattr(response, "usage", None)
+            logger.warning(
+                "analyze_running_video: unusable model content; attempt=%d/2 "
+                "response_id=%s model=%s finish_reason=%s total_tokens=%s retrying=%s",
+                attempt + 1,
+                getattr(response, "id", None),
+                getattr(response, "model", None),
+                getattr(choice, "finish_reason", None),
+                getattr(usage, "total_tokens", None),
+                attempt == 0,
+            )
+
+    raise RuntimeError(
+        "analyze_running_video: vision model returned unusable content after one retry."
+    ) from last_error
+
 _SYSTEM_PROMPT = """You are an expert running coach and sports biomechanics analyst. Analyze the provided video frames of a person running and give a detailed biomechanical assessment.
 
 You MUST evaluate ALL of the following 14 biomechanical metrics. For each metric, assign a score (0.0–1.0 where 1.0 is optimal), a status (one of: "Good", "Moderate", "Needs work", "Not measurable"), and a 1-2 sentence explanation of what you observe and how to improve:
@@ -228,17 +262,13 @@ def analyze_running_video(
         content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}", "detail": "low"}})
 
     client = OpenAI(api_key=api_key)
-    response = client.chat.completions.create(
-        model="gpt-4o",
-        messages=[
+    data = _request_video_analysis(
+        client,
+        [
             {"role": "system", "content": _build_video_prompt(language, profile_context)},
             {"role": "user", "content": content},
         ],
-        max_tokens=4000,
-        temperature=0.2,
-        response_format={"type": "json_object"},
     )
-    data = _parse_llm_json(response.choices[0].message.content, "analyze_running_video")
 
     # --- Parse LLM metrics into a lookup map ---
     llm_metrics = [Metric(**m) for m in data.get("metrics", [])]
