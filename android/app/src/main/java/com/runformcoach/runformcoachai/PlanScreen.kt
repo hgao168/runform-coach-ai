@@ -79,7 +79,7 @@ val PLAN_DAYS =
     )
 
 const val RUN_DAY_TOUCH_TARGET_DP = 48
-const val RUN_DAY_SPACING_DP = 4
+const val RUN_DAY_SPACING_DP = 0
 
 fun runDayRowWidthDp(dayCount: Int = PLAN_DAYS.size): Int =
     dayCount * RUN_DAY_TOUCH_TARGET_DP + (dayCount - 1).coerceAtLeast(0) * RUN_DAY_SPACING_DP
@@ -105,28 +105,30 @@ fun planScreen(vm: AppViewModel) {
         )
 
         // ── Content area ────────────────────────────────────────────────────
-        when (activeMode) {
-            "marathon" -> {
-                marathonplanScreen(language = language)
-            }
-            "race" -> {
-                // Race plan placeholder – delegates to marathonplanScreen-style race view
-                racePlanPlaceholder()
-            }
-            else -> {
-                weeklyPlanContent(
-                    vm,
-                    profile,
-                    weeklyKmText,
-                    selectedTarget,
-                    vm.planSelectedDays,
-                    injuryFlag,
-                    language,
-                    onWeeklyKmChange = { weeklyKmText = it },
-                    onTargetChange = { selectedTarget = it },
-                    onDaysChange = vm::updatePlanSelectedDays,
-                    onInjuryChange = { injuryFlag = it },
-                )
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().testTag("plan_content_container")) {
+            when (activeMode) {
+                "marathon" -> {
+                    marathonplanScreen(language = language)
+                }
+                "race" -> {
+                    // Race plan placeholder – delegates to marathonplanScreen-style race view
+                    racePlanPlaceholder()
+                }
+                else -> {
+                    weeklyPlanContent(
+                        vm,
+                        profile,
+                        weeklyKmText,
+                        selectedTarget,
+                        vm.planSelectedDays,
+                        injuryFlag,
+                        language,
+                        onWeeklyKmChange = { weeklyKmText = it },
+                        onTargetChange = { selectedTarget = it },
+                        onDaysChange = vm::updatePlanSelectedDays,
+                        onInjuryChange = { injuryFlag = it },
+                    )
+                }
             }
         }
     }
@@ -239,7 +241,7 @@ private fun weeklyPlanContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
@@ -328,19 +330,6 @@ private fun weeklyPlanContent(
                         }
                     }
 
-                    // Day chips
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(stringResource(R.string.available_days), color = AppColors.TextSecondary, fontSize = 13.sp)
-                            Text(stringResource(R.string.x_selected, selectedDays.size), color = AppColors.Mint, fontSize = 12.sp)
-                        }
-                        runDaySelector(selectedDays, onDaysChange, "plan_day")
-                    }
-
                     // Injury toggle
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -369,6 +358,23 @@ private fun weeklyPlanContent(
                         )
                     }
                 }
+            }
+        }
+
+        // Keep the seven 48 dp controls outside the padded settings card. The
+        // complete 336 dp row is visible at 360 dp and wider, and remains
+        // safely scrollable on narrower devices.
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.available_days), color = AppColors.TextSecondary, fontSize = 13.sp)
+                    Text(stringResource(R.string.x_selected, selectedDays.size), color = AppColors.Mint, fontSize = 12.sp)
+                }
+                runDaySelector(selectedDays, onDaysChange, "plan_day")
             }
         }
 

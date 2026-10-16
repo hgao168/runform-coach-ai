@@ -11,13 +11,13 @@ class RunDayLayoutTest {
     }
 
     @Test
-    fun `seven day row scrolls rather than shrinking controls on narrow widths`() {
-        val supportedPhoneWidthsDp = listOf(320, 360)
-        val horizontalScreenAndCardPaddingDp = 64
+    fun `seven day row fits common width and scrolls only below physical minimum`() {
+        val commonPhoneWidthDp = 360
+        val planHorizontalPaddingDp = 24
+        val narrowPhoneWidthDp = 320
 
-        assertEquals(360, runDayRowWidthDp())
-        supportedPhoneWidthsDp.forEach { widthDp ->
-            assertTrue(runDayRowWidthDp() > widthDp - horizontalScreenAndCardPaddingDp)
-        }
+        assertEquals(336, runDayRowWidthDp())
+        assertTrue(runDayRowWidthDp() <= commonPhoneWidthDp - planHorizontalPaddingDp)
+        assertTrue(runDayRowWidthDp() > narrowPhoneWidthDp - planHorizontalPaddingDp)
     }
 }

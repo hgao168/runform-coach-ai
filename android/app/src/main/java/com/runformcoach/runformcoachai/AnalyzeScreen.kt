@@ -1,6 +1,8 @@
 package com.runformcoach.runformcoachai
 
 import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -38,16 +40,26 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import java.io.File
 
 private data class VideoMode(
@@ -166,40 +178,27 @@ fun analyzeScreen(vm: AppViewModel) {
         // Video area
         item {
             val hasVideo = vm.selectedVideoUri != null
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(AppColors.Ink)
-                        .border(
-                            width = if (hasVideo) 1.5.dp else 0.5.dp,
-                            color = if (hasVideo) AppColors.Mint.copy(alpha = 0.6f) else AppColors.Border,
-                            shape = RoundedCornerShape(16.dp),
-                        ).clickable { pickVideoLauncher.launch("video/*") },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (hasVideo) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = AppColors.Mint,
-                            modifier = Modifier.size(40.dp),
-                        )
-                        Text(
-                            stringResource(R.string.video_selected),
-                            color = AppColors.Mint,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(stringResource(R.string.tap_to_change), color = AppColors.TextMuted, fontSize = 12.sp)
-                    }
-                } else {
+            if (hasVideo) {
+                selectedVideoPlayer(
+                    uri = checkNotNull(vm.selectedVideoUri),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f),
+                )
+            } else {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(AppColors.Ink)
+                            .border(0.5.dp, AppColors.Border, RoundedCornerShape(16.dp))
+                            .clickable { pickVideoLauncher.launch("video/*") }
+                            .testTag("analysis_video_picker"),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -431,4 +430,59 @@ fun analyzeScreen(vm: AppViewModel) {
             }
         }
     }
+}
+
+@Composable
+private fun selectedVideoPlayer(
+    uri: Uri,
+    modifier: Modifier = Modifier,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var videoView by remember(uri) { mutableStateOf<VideoView?>(null) }
+
+    DisposableEffect(lifecycleOwner, uri) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> videoView?.pause()
+                    Lifecycle.Event.ON_DESTROY -> videoView?.stopPlayback()
+                    else -> Unit
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            videoView?.stopPlayback()
+            videoView = null
+        }
+    }
+
+    AndroidView(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.Black)
+                .border(1.5.dp, AppColors.Mint.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                .testTag("analysis_video_player"),
+        factory = { context ->
+            VideoView(context).apply {
+                val controller = MediaController(context)
+                controller.setAnchorView(this)
+                setMediaController(controller)
+                setVideoURI(uri)
+                setOnPreparedListener {
+                    seekTo(1)
+                    controller.show()
+                }
+                videoView = this
+            }
+        },
+        update = { view ->
+            if (view.tag != uri) {
+                view.tag = uri
+                view.setVideoURI(uri)
+            }
+            videoView = view
+        },
+    )
 }

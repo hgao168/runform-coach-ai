@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import com.runformcoach.runformcoachai.auth.TokenManager
 import com.runformcoach.runformcoachai.data.AnalysisDao
 import com.runformcoach.runformcoachai.data.AnalysisHistoryEntity
@@ -26,7 +27,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import retrofit2.HttpException
 import java.io.File
+import java.net.SocketTimeoutException
 import javax.inject.Inject
 
 sealed class AnalysisState {
@@ -251,6 +254,7 @@ class AppViewModel
             val uri = selectedVideoUri ?: return
             analysisState = AnalysisState.Loading
             viewModelScope.launch {
+                var uploadFile: File? = null
                 try {
                     val sourceUri =
                         if (compressedFilePath != null) {
@@ -262,6 +266,7 @@ class AppViewModel
                         withContext(Dispatchers.IO) {
                             copyUriToTempFile(appContext, sourceUri)
                         }
+                    uploadFile = videoFile
                     val videoPart = VideoPartFactory.buildVideoPart(videoFile)
                     val modePart = VideoPartFactory.buildModePart(selectedMode)
                     val languagePart =
@@ -274,12 +279,56 @@ class AppViewModel
                     // Clean up compressed file
                     compressedFilePath?.let { File(it).delete() }
                     compressedFilePath = null
-                    withContext(Dispatchers.IO) { videoFile.delete() }
                 } catch (e: Exception) {
-                    analysisState = AnalysisState.Error(e.message ?: "Unknown error")
+                    analysisState = AnalysisState.Error(analysisFailureMessage(e))
+                } finally {
+                    uploadFile?.let { file ->
+                        withContext(Dispatchers.IO) { file.delete() }
+                    }
                 }
             }
         }
+
+        private fun analysisFailureMessage(error: Exception): String =
+            when {
+                error is HttpException && error.code() == 503 ->
+                    buildString {
+                        append(
+                            appMessage(
+                                "The analysis service is temporarily unavailable. Your video is still selected; please try again later.",
+                                "分析服务暂时不可用。视频仍保持选中，请稍后重试。",
+                            ),
+                        )
+                        safeServerDetail(error)?.let { detail ->
+                            append(" ")
+                            append(appMessage("Server: ", "服务器："))
+                            append(detail)
+                        }
+                    }
+                error is SocketTimeoutException ->
+                    appMessage(
+                        "Analysis took too long. Your video is still selected; check your connection and try again.",
+                        "分析超时。视频仍保持选中，请检查网络后重试。",
+                    )
+                else -> error.message ?: appMessage("Unknown error", "未知错误")
+            }
+
+        private fun safeServerDetail(error: HttpException): String? =
+            runCatching {
+                JsonParser
+                    .parseString(error.response()?.errorBody()?.string())
+                    .asJsonObject
+                    .get("detail")
+                    ?.asString
+                    ?.trim()
+                    ?.takeIf { detail ->
+                        detail.isNotBlank() &&
+                            detail.length <= 160 &&
+                            listOf("key", "token", "secret", "password", "http://", "https://", "\\").none {
+                                detail.contains(it, ignoreCase = true)
+                            }
+                    }
+            }.getOrNull()
 
         fun resetAnalysis() {
             analysisState = AnalysisState.Idle

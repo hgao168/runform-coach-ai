@@ -28,8 +28,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -45,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -101,7 +100,7 @@ private fun marathonSetupContent(
     var levelDropdownOpen by remember { mutableStateOf(false) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().testTag("marathon_setup_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -309,57 +308,6 @@ private fun marathonSetupContent(
                             ),
                     )
 
-                    // ── Day chips ───────────────────────────────────────────
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(stringResource(R.string.available_days), color = AppColors.TextSecondary, fontSize = 13.sp)
-                            Text(
-                                stringResource(R.string.x_selected, vm.selectedDays.size),
-                                color = AppColors.Mint,
-                                fontSize = 12.sp,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            DAYS.indices.forEach { i ->
-                                val selected = i in vm.selectedDays
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        vm.selectedDays =
-                                            if (selected) {
-                                                vm.selectedDays - i
-                                            } else {
-                                                vm.selectedDays + i
-                                            }
-                                    },
-                                    label = { Text(DAYS[i], fontSize = 11.sp) },
-                                    modifier = Modifier.weight(1f),
-                                    colors =
-                                        FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = AppColors.Mint.copy(alpha = 0.25f),
-                                            selectedLabelColor = AppColors.Mint,
-                                            containerColor = AppColors.Card,
-                                            labelColor = AppColors.TextSecondary,
-                                        ),
-                                    border =
-                                        FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = selected,
-                                            selectedBorderColor = AppColors.Mint.copy(alpha = 0.6f),
-                                            borderColor = AppColors.Border,
-                                        ),
-                                )
-                            }
-                        }
-                    }
-
                     // ── Injury toggle ───────────────────────────────────────
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -388,6 +336,33 @@ private fun marathonSetupContent(
                         )
                     }
                 }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.available_days), color = AppColors.TextSecondary, fontSize = 13.sp)
+                    Text(
+                        stringResource(R.string.x_selected, vm.selectedDays.size),
+                        color = AppColors.Mint,
+                        fontSize = 12.sp,
+                    )
+                }
+                runDaySelector(
+                    selectedDays = vm.selectedDays.mapTo(mutableSetOf()) { DAYS[it] },
+                    onDaysChange = { selected ->
+                        vm.selectedDays =
+                            selected.mapTo(mutableSetOf()) { day ->
+                                DAYS.indexOf(day)
+                            }
+                    },
+                    testTagPrefix = "marathon_day",
+                )
             }
         }
 
@@ -455,7 +430,7 @@ private fun marathonResultContent(
     val phaseLabels = phaseLabels()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().testTag("marathon_result_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

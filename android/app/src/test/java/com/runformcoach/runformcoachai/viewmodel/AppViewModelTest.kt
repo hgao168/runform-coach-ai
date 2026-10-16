@@ -38,6 +38,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -45,6 +47,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import retrofit2.HttpException
+import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
@@ -233,6 +237,27 @@ class AppViewModelTest {
             val state = viewModel.analysisState
             assertTrue(state is AnalysisState.Error)
             assertEquals("Network error", (state as AnalysisState.Error).message)
+        }
+
+    @Test
+    fun `analyzeVideo explains 503 without clearing selected video`() =
+        runTest {
+            val uri: Uri = mockk(relaxed = true)
+            viewModel.selectedVideoUri = uri
+            val body =
+                """{"detail":"analysis provider unavailable"}"""
+                    .toResponseBody("application/json".toMediaType())
+            coEvery { api.analyzeVideo(any(), any(), any()) } throws
+                HttpException(Response.error<AnalysisResponse>(503, body))
+
+            viewModel.analyzeVideo()
+            advanceUntilIdle()
+
+            val state = viewModel.analysisState
+            assertTrue(state is AnalysisState.Error)
+            assertTrue((state as AnalysisState.Error).message.contains("temporarily unavailable"))
+            assertTrue(state.message.contains("analysis provider unavailable"))
+            assertEquals(uri, viewModel.selectedVideoUri)
         }
 
     @Test
