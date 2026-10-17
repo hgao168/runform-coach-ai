@@ -2,6 +2,7 @@ import base64
 import json
 import logging
 import os
+import statistics
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -95,6 +96,13 @@ Additionally assess overall video quality:
 
 If a metric cannot be assessed due to video limitations (wrong angle, body part not visible, too blurry), set status to "Not measurable" with a moderate score (0.4–0.6) and explain why in the explanation.
 
+The image sequence is timestamped. For cadence ONLY, report \"foot_strike_times_seconds\" as an
+array of frame timestamps where you can clearly see an alternating left/right foot strike.
+Report [] unless both feet remain visible and at least four distinct consecutive strikes can
+be identified. Do not guess strike times from the form score or desired cadence. The server
+calculates cadence from these times; do not put a numeric cadence in the explanation unless
+the observed frames directly support it. Other metrics remain qualitative unless measured.
+
 Provide 1-3 targeted issues focusing on the lowest-scoring metrics. Prioritize issues with status "Needs work" or "Moderate". Skip "Good" metrics. Each issue must have exactly 2 recommended exercises.
 
 Return ONLY valid JSON with this exact structure:
@@ -102,6 +110,7 @@ Return ONLY valid JSON with this exact structure:
   "summary": "<1-2 sentence overall assessment>",
   "video_quality_score": 0.0,
   "quality_notes": ["<note>"],
+  "foot_strike_times_seconds": [],
   "metrics": [
     { "name": "Cadence", "score": 0.0, "status": "Good", "explanation": "" },
     { "name": "Overstride risk", "score": 0.0, "status": "Good", "explanation": "" },
@@ -206,22 +215,61 @@ def _build_metrics_prompt(language: str) -> str:
         )
     return prompt
 
-def _extract_frames(video_path: str, num_frames: int = 30) -> list[str]:
+def _extract_frames(video_path: str, num_frames: int = 30) -> list[tuple[float, str]]:
     cap = cv2.VideoCapture(video_path)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    if total == 0:
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    if total <= 0 or fps <= 0:
         cap.release()
         return []
-    indices = [int(i * total / num_frames) for i in range(num_frames)]
-    frames: list[str] = []
+    # A contiguous centre segment preserves the temporal density needed to see
+    # successive foot strikes. Uniformly sampling a long clip aliases cadence.
+    window = min(total, max(num_frames, int(fps * 3.5)))
+    start = (total - window) // 2
+    sample_count = min(num_frames, window)
+    indices = sorted({start + int(i * window / sample_count) for i in range(sample_count)})
+    frames: list[tuple[float, str]] = []
     for idx in indices:
         cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
         ret, frame = cap.read()
         if ret:
-            _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
-            frames.append(base64.b64encode(buf).decode("utf-8"))
+            encoded, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            if encoded:
+                frames.append((idx / fps, base64.b64encode(buf).decode("utf-8")))
     cap.release()
     return frames
+
+
+def _cadence_from_strikes(data: dict, frames: list[tuple[float, str]]) -> float | None:
+    """Conservative step-rate estimate from timestamped, visible foot strikes."""
+    if len(frames) < 24:
+        return None
+    frame_times = [timestamp for timestamp, _ in frames]
+    spacing = [b - a for a, b in zip(frame_times, frame_times[1:])]
+    if not spacing or statistics.median(spacing) > 0.125:
+        return None
+    raw = data.get("foot_strike_times_seconds")
+    if not isinstance(raw, list) or len(raw) < 4:
+        return None
+    try:
+        strikes = [float(value) for value in raw]
+    except (TypeError, ValueError):
+        return None
+    if any(not frame_times[0] <= strike <= frame_times[-1] for strike in strikes):
+        return None
+    # Strike times must align to real sampled frames, not invented sub-frame times.
+    if any(
+        min(abs(strike - frame_time) for frame_time in frame_times) > 0.03
+        for strike in strikes
+    ):
+        return None
+    intervals = [b - a for a, b in zip(strikes, strikes[1:])]
+    if not intervals or any(interval < 0.25 or interval > 0.55 for interval in intervals):
+        return None
+    if max(intervals) / min(intervals) > 1.5:
+        return None
+    cadence = 60.0 / statistics.median(intervals)
+    return round(cadence) if 120 <= cadence <= 220 else None
 
 
 def _parse_issues(data: dict) -> list[Issue]:
@@ -258,7 +306,8 @@ def analyze_running_video(
 
     profile_text = _build_profile_context_text(profile_context)
     content: list[dict] = [{"type": "text", "text": "Analyze the running form shown in these video frames:" + profile_text}]
-    for b64 in frames_b64:
+    for index, (timestamp, b64) in enumerate(frames_b64, start=1):
+        content.append({"type": "text", "text": f"Frame {index} at {timestamp:.2f} seconds"})
         content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}", "detail": "low"}})
 
     client = OpenAI(api_key=api_key)
@@ -272,6 +321,15 @@ def analyze_running_video(
 
     # --- Parse LLM metrics into a lookup map ---
     llm_metrics = [Metric(**m) for m in data.get("metrics", [])]
+    cadence = _cadence_from_strikes(data, frames_b64)
+    for metric in llm_metrics:
+        # Ignore any model-supplied numeric metric value; only the server-calculated
+        # cadence from visible strike timestamps qualifies for this video route.
+        metric.estimated_value = None
+        metric.unit = None
+        if metric.name == "Cadence" and cadence is not None and metric.status != "Not measurable":
+            metric.estimated_value = cadence
+            metric.unit = "spm"
     metric_map: dict[str, Metric] = {m.name: m for m in llm_metrics}
 
     # --- Deterministic Form Score: weighted average of core biomechanical metrics ---
@@ -338,9 +396,31 @@ def analyze_from_metrics(pose_input: PoseMetricsInput) -> AnalysisResponse:
 
     metrics = [
         Metric(name="Video quality", score=round(pose_input.video_quality_score, 2), status="Good" if pose_input.video_quality_score >= 0.75 else "Moderate" if pose_input.video_quality_score >= 0.55 else "Needs work", explanation=f"Pose detection rate {int(pose_input.pose_detection_rate * 100)}%. Higher quality means more trustworthy metrics."),
-        Metric(name="Cadence", score=round(pose_input.cadence_score, 2), status=pose_input.cadence_status, explanation=cadence_explanation),
+        Metric(
+            name="Cadence",
+            score=round(pose_input.cadence_score, 2),
+            status=pose_input.cadence_status,
+            explanation=cadence_explanation,
+            estimated_value=(
+                round(pose_input.cadence_estimate_spm)
+                if pose_input.cadence_status != "Not measurable"
+                else None
+            ),
+            unit="spm" if pose_input.cadence_status != "Not measurable" else None,
+        ),
         Metric(name="Overstride risk", score=round(pose_input.overstride_risk_score, 2), status=pose_input.overstride_status, explanation="Foot landing position relative to hip center of mass. " + ("Foot may be landing ahead of the body." if pose_input.overstride_status != "Good" else "Foot strike looks well-positioned under the body.")),
-        Metric(name="Trunk lean", score=round(pose_input.trunk_lean_score, 2), status=pose_input.trunk_lean_status, explanation=trunk_explanation),
+        Metric(
+            name="Trunk lean",
+            score=round(pose_input.trunk_lean_score, 2),
+            status=pose_input.trunk_lean_status,
+            explanation=trunk_explanation,
+            estimated_value=(
+                round(abs(pose_input.trunk_lean_degrees), 1)
+                if pose_input.trunk_lean_status != "Not measurable"
+                else None
+            ),
+            unit="°" if pose_input.trunk_lean_status != "Not measurable" else None,
+        ),
         Metric(name="Knee valgus / hip stability", score=round(pose_input.knee_valgus_risk_score, 2), status=pose_input.knee_valgus_status, explanation="Knee tracking relative to the hip-ankle alignment during stance. " + ("Inward knee collapse detected — suggests hip abductor control work." if pose_input.knee_valgus_status != "Good" else "Knee alignment during stance looks stable.")),
     ]
     if pose_input.vertical_oscillation_status != "Not measurable":

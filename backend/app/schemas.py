@@ -16,6 +16,8 @@ class Metric(BaseModel):
     score: float
     status: str
     explanation: str
+    estimated_value: Optional[float] = None
+    unit: Optional[str] = None
 
 class Exercise(BaseModel):
     name: str
