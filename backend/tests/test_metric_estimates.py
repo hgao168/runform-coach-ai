@@ -82,6 +82,9 @@ def test_video_response_exposes_only_server_derived_cadence(monkeypatch):
     assert result.metrics[0].status == "Needs work"
     # Weighted cadence (0.30) and trunk lean (0.25), then video-quality factor 0.97.
     assert result.confidence == 0.52
+    assert "200 spm" in result.summary
+    assert result.issues[0].title == "Cadence above target"
+    assert len(result.issues[0].recommended_exercises) == 2
 
 
 def test_130_spm_cannot_be_labeled_good_even_if_model_said_good():
@@ -143,3 +146,59 @@ def test_video_without_strike_evidence_preserves_qualitative_cadence(monkeypatch
     assert result.metrics[0].score == 0.7
     assert result.metrics[0].status == "Moderate"
     assert result.metrics[0].explanation == "Visible steps appear steady."
+    assert result.summary == "ok"
+    assert result.issues == []
+
+
+def test_low_estimate_replaces_contradictory_summary_and_cadence_issue(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only")
+    monkeypatch.setattr(analyzer, "_extract_frames", lambda *_args, **_kwargs: _frames())
+    monkeypatch.setattr(analyzer, "_cadence_from_strikes", lambda *_args: 130)
+    monkeypatch.setattr(analyzer, "OpenAI", lambda **_kwargs: object())
+    monkeypatch.setattr(
+        analyzer,
+        "_request_video_analysis",
+        lambda *_args: {
+            "summary": "Great cadence within target.",
+            "foot_strike_times_seconds": [0.4, 0.7, 1.0, 1.3],
+            "metrics": [
+                {
+                    "name": "Cadence",
+                    "score": 0.9,
+                    "status": "Good",
+                    "explanation": "Great cadence.",
+                }
+            ],
+            "issues": [
+                {
+                    "title": "Cadence is great",
+                    "severity": "Low",
+                    "explanation": "Keep this great cadence.",
+                    "recommended_exercises": [],
+                },
+                {
+                    "title": "Vertical oscillation",
+                    "severity": "Medium",
+                    "explanation": "Some bouncing.",
+                    "recommended_exercises": [],
+                },
+            ],
+        },
+    )
+
+    result = analyzer.analyze_running_video(b"fake", "test.mp4")
+
+    assert result.metrics[0].estimated_value == 130
+    assert result.metrics[0].score == 0.4
+    assert result.metrics[0].status == "Needs work"
+    assert result.confidence == 0.36
+    assert "130 spm" in result.summary
+    assert "below" in result.summary
+    assert "Great cadence" not in result.summary
+    assert [issue.title for issue in result.issues] == [
+        "Cadence below target",
+        "Vertical oscillation",
+    ]
+    assert len(result.issues[0].recommended_exercises) == 2
+    assert result.issues[0].severity == "High"
+    assert all("great cadence" not in issue.explanation.lower() for issue in result.issues)

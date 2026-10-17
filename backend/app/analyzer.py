@@ -320,6 +320,105 @@ def _reconcile_video_cadence(metric: Metric, cadence: float, language: str) -> N
         )
 
 
+def _cadence_issue(metric: Metric, language: str) -> Issue:
+    """Provide a conservative cadence focus with two gradual rhythm exercises."""
+    assert metric.estimated_value is not None
+    low = metric.estimated_value < 160
+    if language.startswith("zh"):
+        title = "步频低于目标" if low else "步频高于目标"
+        cue = "逐步加快步频，不要刻意加大步幅。" if low else "保持放松，不要强迫自己加快脚步。"
+        exercises = [
+            Exercise(
+                name="轻松节奏跑",
+                category="跑步技术",
+                sets=2,
+                reps="5 分钟",
+                frequency_per_week=2,
+                reason="以舒适配速观察自然步频，再逐步调整节奏。",
+            ),
+            Exercise(
+                name="短距离放松加速跑",
+                category="跑步技术",
+                sets=4,
+                reps="20 秒",
+                frequency_per_week=2,
+                reason="练习轻快、放松的落脚，不强迫改变步幅。",
+            ),
+        ]
+    elif language == "nl":
+        title = "Cadans onder doel" if low else "Cadans boven doel"
+        cue = "Verhoog je ritme geleidelijk zonder grotere passen te forceren." if low else (
+            "Loop ontspannen en forceer geen sneller ritme."
+        )
+        exercises = [
+            Exercise(
+                name="Rustige ritmeloop",
+                category="Looptechniek",
+                sets=2,
+                reps="5 minuten",
+                frequency_per_week=2,
+                reason="Observeer je natuurlijke cadans en pas het ritme geleidelijk aan.",
+            ),
+            Exercise(
+                name="Korte ontspannen versnellingen",
+                category="Looptechniek",
+                sets=4,
+                reps="20 seconden",
+                frequency_per_week=2,
+                reason="Oefen lichte, ontspannen voetlandingen zonder je paslengte te forceren.",
+            ),
+        ]
+    else:
+        title = "Cadence below target" if low else "Cadence above target"
+        cue = "Increase rhythm gradually without forcing longer strides." if low else (
+            "Stay relaxed; do not force a faster step rate."
+        )
+        exercises = [
+            Exercise(
+                name="Easy rhythm runs",
+                category="Form drills",
+                sets=2,
+                reps="5 minutes",
+                frequency_per_week=2,
+                reason="Notice your natural cadence, then adjust the rhythm gradually.",
+            ),
+            Exercise(
+                name="Short relaxed strides",
+                category="Form drills",
+                sets=4,
+                reps="20 seconds",
+                frequency_per_week=2,
+                reason="Practice light, relaxed landings without forcing stride length.",
+            ),
+        ]
+    return Issue(
+        title=title,
+        severity="High" if metric.status == "Needs work" else "Medium",
+        explanation=f"{metric.explanation} {cue}",
+        recommended_exercises=exercises,
+    )
+
+
+def _issue_mentions_cadence(issue: Issue) -> bool:
+    text = " ".join(
+        [
+            issue.title,
+            issue.explanation,
+            *(exercise.name + " " + exercise.reason for exercise in issue.recommended_exercises),
+        ]
+    ).lower()
+    return any(term in text for term in ("cadence", "step rate", "步频", "cadans"))
+
+
+def _cadence_summary(confidence: float, metric: Metric, language: str) -> str:
+    score = round(confidence * 100)
+    if language.startswith("zh"):
+        return f"综合动作评分 {score}%。{metric.explanation} 其他动作细节请参见下方指标。"
+    if language == "nl":
+        return f"Totale vormscore {score}%. {metric.explanation} Bekijk de overige bewegingsmetrieken hieronder."
+    return f"Overall form score {score}%. {metric.explanation} See the other movement metrics below."
+
+
 def _parse_issues(data: dict) -> list[Issue]:
     return [
         Issue(
@@ -407,11 +506,23 @@ def analyze_running_video(
     quality_factor = min(1.0, 0.70 + 0.30 * video_quality)
     confidence = round(form_score * quality_factor, 2)
 
+    cadence_metric = metric_map.get("Cadence")
+    issues = _parse_issues(data)
+    summary = data["summary"]
+    if cadence_metric and cadence_metric.estimated_value is not None:
+        summary = _cadence_summary(confidence, cadence_metric, language)
+        unrelated_issues = [issue for issue in issues if not _issue_mentions_cadence(issue)]
+        issues = (
+            [_cadence_issue(cadence_metric, language)] + unrelated_issues[:2]
+            if cadence_metric.status != "Good"
+            else unrelated_issues[:3]
+        )
+
     return AnalysisResponse(
-        summary=data["summary"],
+        summary=summary,
         confidence=confidence,
         metrics=llm_metrics,
-        issues=_parse_issues(data),
+        issues=issues,
         video_quality_score=round(video_quality, 2),
         quality_notes=quality_notes,
     )
