@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +57,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -166,6 +169,7 @@ fun historyScreen(vm: AppViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun historyItemCard(
     item: AnalysisHistoryItem,
@@ -223,16 +227,27 @@ private fun historyItemCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (item.result.issues.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                        item.result.issues.take(3).forEach { issue ->
+                    FlowRow(
+                        modifier = Modifier.weight(1f).testTag("history_issue_chips_${item.id}"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        item.result.issues.take(3).forEachIndexed { index, issue ->
                             Box(
                                 modifier =
                                     Modifier
+                                        .testTag("history_issue_chip_${item.id}_$index")
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(AppColors.Orange.copy(alpha = 0.15f))
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
                             ) {
-                                Text(issue.title, color = AppColors.Orange, fontSize = 11.sp)
+                                Text(
+                                    issue.title,
+                                    color = AppColors.Orange,
+                                    fontSize = 11.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                         if (item.result.issues.size > 3) {
