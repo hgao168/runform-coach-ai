@@ -172,6 +172,7 @@
 
     <!-- ── History: trend chart ───────────────────────────────────────────── -->
     <string name="trends">Trends</string>
+    <string name="analysis_confidence">Overall score</string>
     <string name="cadence">Cadence</string>
     <string name="vertical_oscillation">Vertical Osc.</string>
     <string name="ground_contact_time">GCT</string>

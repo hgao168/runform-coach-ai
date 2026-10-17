@@ -177,6 +177,7 @@
 
     <!-- ── History: trend chart ───────────────────────────────────────────── -->
     <string name="trends">趋势</string>
+    <string name="analysis_confidence">综合评分</string>
     <string name="cadence">步频</string>
     <string name="vertical_oscillation">垂直振幅</string>
     <string name="ground_contact_time">触地时间</string>

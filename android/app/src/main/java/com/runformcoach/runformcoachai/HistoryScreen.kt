@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -295,14 +296,6 @@ private fun historyItemCard(
 
 // ── Trend Chart ─────────────────────────────────────────────────────────────
 
-private data class TrendPoint(
-    val timestamp: Long,
-    val dateLabel: String,
-    val cadence: Double?,
-    val verticalOscillation: Double?,
-    val groundContactTime: Double?,
-)
-
 private data class TrendTooltipData(
     val point: TrendPoint,
     val metricName: String,
@@ -324,7 +317,8 @@ private fun trendChartSection(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("history_trends"),
     ) {
         // Header row
         Row(
@@ -352,56 +346,24 @@ private fun trendChartSection(
         if (expanded) {
             Spacer(Modifier.height(8.dp))
 
-            if (trendData.size < 2) {
-                // Not enough data for trends
-                glassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.no_trend_data),
-                            color = AppColors.TextSecondary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            stringResource(R.string.need_more_analyses),
-                            color = AppColors.TextMuted,
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-            } else {
+            if (trendData.isNotEmpty()) {
                 // Trend chart card
                 glassCard(modifier = Modifier.fillMaxWidth()) {
                     Column {
-                        // Legend row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                        ) {
-                            trendLegendDot(
-                                color = AppColors.Cyan,
-                                label = stringResource(R.string.cadence),
-                            )
-                            trendLegendDot(
-                                color = AppColors.Mint,
-                                label = stringResource(R.string.vertical_oscillation),
-                            )
-                            trendLegendDot(
-                                color = AppColors.Orange,
-                                label = stringResource(R.string.ground_contact_time),
-                            )
+                        // Two rows prevent the four metric labels from clipping on narrow phones.
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            trendLegendDot(AppColors.Violet, stringResource(R.string.analysis_confidence))
+                            trendLegendDot(AppColors.Cyan, stringResource(R.string.cadence))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            trendLegendDot(AppColors.Mint, stringResource(R.string.vertical_oscillation))
+                            trendLegendDot(AppColors.Orange, stringResource(R.string.ground_contact_time))
                         }
                         Spacer(Modifier.height(12.dp))
 
                         // Canvas chart with tooltip overlay
-                        Box(modifier = Modifier.fillMaxWidth().height(200.dp)) {
+                        Box(modifier = Modifier.fillMaxWidth().height(200.dp).testTag("history_trend_chart")) {
                             trendCanvasChart(
                                 data = trendData,
                                 onTap = { point, metricName, value, x, y ->
@@ -431,6 +393,15 @@ private fun trendChartSection(
                             }
                         }
 
+                        if (trendData.size == 1) {
+                            Text(
+                                stringResource(R.string.need_more_analyses),
+                                color = AppColors.TextMuted,
+                                fontSize = 11.sp,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                         // Tap hint
                         Text(
                             stringResource(R.string.tap_for_detail),
@@ -472,11 +443,13 @@ private fun trendTooltip(
     tooltip: TrendTooltipData,
     onDismiss: () -> Unit,
 ) {
+    val confidenceLabel = stringResource(R.string.analysis_confidence)
     val cadenceLabel = stringResource(R.string.cadence)
     val verticalOscillationLabel = stringResource(R.string.vertical_oscillation)
     val groundContactTimeLabel = stringResource(R.string.ground_contact_time)
     val metricColor =
         when (tooltip.metricName) {
+            confidenceLabel -> AppColors.Violet
             cadenceLabel -> AppColors.Cyan
             verticalOscillationLabel -> AppColors.Mint
             groundContactTimeLabel -> AppColors.Orange
@@ -521,11 +494,12 @@ private fun trendCanvasChart(
     data: List<TrendPoint>,
     onTap: (TrendPoint, String, Double, Float, Float) -> Unit,
 ) {
+    val confidenceLabel = stringResource(R.string.analysis_confidence)
     val cadenceLabel = stringResource(R.string.cadence)
     val verticalOscillationLabel = stringResource(R.string.vertical_oscillation)
     val groundContactTimeLabel = stringResource(R.string.ground_contact_time)
     // Collect non-null values for global range
-    val allValues = data.flatMap { listOfNotNull(it.cadence, it.verticalOscillation, it.groundContactTime) }
+    val allValues = data.flatMap { listOfNotNull(it.confidence, it.cadence, it.verticalOscillation, it.groundContactTime) }
     val globalMin = if (allValues.isNotEmpty()) allValues.min() else 0.0
     val globalMax = if (allValues.isNotEmpty()) allValues.max() else 1.0
     val range = if (globalMax - globalMin < 0.01) 0.1 else globalMax - globalMin
@@ -560,14 +534,23 @@ private fun trendCanvasChart(
                         val stepX =
                             chartWidth / (data.size - 1).coerceAtLeast(1)
                         val index =
-                            ((tapOffset.x - paddingLeft) / stepX)
-                                .roundToInt()
-                                .coerceIn(0, data.size - 1)
+                            if (data.size == 1) {
+                                0
+                            } else {
+                                ((tapOffset.x - paddingLeft) / stepX).roundToInt().coerceIn(0, data.size - 1)
+                            }
                         val point = data[index]
 
                         // Find closest metric to tap Y
                         val metrics =
                             listOfNotNull(
+                                point.confidence?.let {
+                                    Triple(
+                                        confidenceLabel,
+                                        it,
+                                        paddingTop + chartHeight * (1 - ((it - adjustedMin) / adjustedRange)).toFloat(),
+                                    )
+                                },
                                 point.cadence?.let {
                                     Triple(
                                         cadenceLabel,
@@ -644,7 +627,7 @@ private fun trendCanvasChart(
         }
 
         // ── Helpers ──
-        fun pointX(index: Int): Float = paddingLeft + index * stepX
+        fun pointX(index: Int): Float = if (data.size == 1) paddingLeft + chartWidth / 2 else paddingLeft + index * stepX
 
         fun pointY(value: Double): Float = paddingTop + chartHeight * (1 - ((value - adjustedMin) / adjustedRange)).toFloat()
 
@@ -657,36 +640,30 @@ private fun trendCanvasChart(
                 data.mapIndexedNotNull { i, _ ->
                     values[i]?.let { Offset(pointX(i), pointY(it)) }
                 }
-            if (pts.size < 2) return
+            if (pts.isEmpty()) return
 
-            // Fill area under line
-            val fillPath =
-                Path().apply {
-                    moveTo(pts.first().x, paddingTop + chartHeight)
-                    pts.forEach { lineTo(it.x, it.y) }
-                    lineTo(pts.last().x, paddingTop + chartHeight)
-                    close()
-                }
-            drawPath(fillPath, lineColor.copy(alpha = 0.10f))
-
-            // Stroke line
-            val linePath =
-                Path().apply {
-                    moveTo(pts.first().x, pts.first().y)
-                    for (i in 1 until pts.size) {
-                        lineTo(pts[i].x, pts[i].y)
+            if (pts.size > 1) {
+                // Fill area under line and draw the stroke only when there is a trend.
+                val fillPath =
+                    Path().apply {
+                        moveTo(pts.first().x, paddingTop + chartHeight)
+                        pts.forEach { lineTo(it.x, it.y) }
+                        lineTo(pts.last().x, paddingTop + chartHeight)
+                        close()
                     }
-                }
-            drawPath(
-                linePath,
-                lineColor,
-                style =
-                    Stroke(
-                        width = 2.5f,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
-            )
+                drawPath(fillPath, lineColor.copy(alpha = 0.10f))
+
+                val linePath =
+                    Path().apply {
+                        moveTo(pts.first().x, pts.first().y)
+                        for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+                    }
+                drawPath(
+                    linePath,
+                    lineColor,
+                    style = Stroke(width = 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
 
             // Data point dots
             pts.forEach { pt ->
@@ -699,6 +676,7 @@ private fun trendCanvasChart(
             }
         }
 
+        drawMetricLine(data.map { it.confidence }, AppColors.Violet)
         drawMetricLine(data.map { it.cadence }, AppColors.Cyan)
         drawMetricLine(
             data.map { it.verticalOscillation },
@@ -733,33 +711,4 @@ private fun trendCanvasChart(
             }
         }
     }
-}
-
-private fun extractTrendData(history: List<AnalysisHistoryItem>): List<TrendPoint> {
-    val dateFormat = java.text.SimpleDateFormat("M/d", Locale.getDefault())
-    return history
-        .asReversed() // DAO returns newest-first; oldest-first for chart
-        .takeLast(20)
-        .map { item ->
-            TrendPoint(
-                timestamp = item.createdAt,
-                dateLabel = dateFormat.format(java.util.Date(item.createdAt)),
-                cadence =
-                    item.result.metrics
-                        .find {
-                            it.name.contains("cadence", ignoreCase = true)
-                        }?.score,
-                verticalOscillation =
-                    item.result.metrics
-                        .find {
-                            it.name.contains("vertical", ignoreCase = true)
-                        }?.score,
-                groundContactTime =
-                    item.result.metrics
-                        .find {
-                            it.name.contains("ground", ignoreCase = true) ||
-                                it.name.contains("gct", ignoreCase = true)
-                        }?.score,
-            )
-        }
 }
