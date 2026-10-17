@@ -38,6 +38,8 @@
     <!-- ── Analyze tab - actions ─────────────────────────────────────────── -->
     <string name="pick_video">选择视频</string>
     <string name="record">录制</string>
+    <string name="recording_camera_permission_required">录制视频需要相机权限。您可以在设置中开启。</string>
+    <string name="recording_camera_unavailable">无法打开相机。请重试或选择视频。</string>
     <string name="analyze_running_form">分析跑步姿态</string>
     <string name="analyzing">分析中…</string>
 

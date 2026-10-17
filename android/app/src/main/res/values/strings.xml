@@ -33,6 +33,8 @@
     <!-- ── Analyze tab - actions ─────────────────────────────────────────── -->
     <string name="pick_video">Pick Video</string>
     <string name="record">Record</string>
+    <string name="recording_camera_permission_required">Camera permission is needed to record a video. You can enable it in Settings.</string>
+    <string name="recording_camera_unavailable">Could not open the camera. Please try again or pick a video.</string>
     <string name="analyze_running_form">Analyze Running Form</string>
     <string name="analyzing">Analyzing…</string>
 

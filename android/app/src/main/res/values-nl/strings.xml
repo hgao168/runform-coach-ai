@@ -30,6 +30,8 @@
     <!-- ── Analyze tab - actions ─────────────────────────────────────────── -->
     <string name="pick_video">Video kiezen</string>
     <string name="record">Opnemen</string>
+    <string name="recording_camera_permission_required">Cameratoestemming is nodig om een video op te nemen. Je kunt dit inschakelen in Instellingen.</string>
+    <string name="recording_camera_unavailable">De camera kan niet worden geopend. Probeer het opnieuw of kies een video.</string>
     <string name="analyze_running_form">Looptechniek analyseren</string>
     <string name="analyzing">Analyseren…</string>
 

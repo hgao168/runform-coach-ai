@@ -1,5 +1,8 @@
 package com.runformcoach.runformcoachai
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
@@ -57,10 +60,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import java.io.File
+import java.io.IOException
 
 private data class VideoMode(
     val key: String,
@@ -89,14 +94,6 @@ fun analyzeScreen(vm: AppViewModel) {
             }
         }
 
-    // Create a temp URI for camera capture
-    fun createCaptureUri(): Uri {
-        val file = File.createTempFile("recording_", ".mp4", context.cacheDir)
-        return FileProvider
-            .getUriForFile(context, "${context.packageName}.fileprovider", file)
-            .also { vm.captureVideoUri = it }
-    }
-
     val captureVideoLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.CaptureVideo(),
@@ -106,8 +103,56 @@ fun analyzeScreen(vm: AppViewModel) {
                     vm.selectedVideoUri = it
                     vm.analysisState = AnalysisState.Idle
                 }
+            } else {
+                vm.captureVideoUri?.let { uri ->
+                    runCatching { context.contentResolver.delete(uri, null, null) }
+                }
+            }
+            vm.captureVideoUri = null
+        }
+
+    fun launchVideoCapture() {
+        var file: File? = null
+        try {
+            file = File.createTempFile("recording_", ".mp4", context.cacheDir)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            vm.captureVideoUri = uri
+            captureVideoLauncher.launch(uri)
+        } catch (exception: ActivityNotFoundException) {
+            file?.delete()
+            vm.captureVideoUri = null
+            vm.analysisState = AnalysisState.Error(context.getString(R.string.recording_camera_unavailable))
+        } catch (exception: SecurityException) {
+            file?.delete()
+            vm.captureVideoUri = null
+            vm.analysisState = AnalysisState.Error(context.getString(R.string.recording_camera_permission_required))
+        } catch (exception: IOException) {
+            file?.delete()
+            vm.captureVideoUri = null
+            vm.analysisState = AnalysisState.Error(context.getString(R.string.recording_camera_unavailable))
+        } catch (exception: IllegalArgumentException) {
+            file?.delete()
+            vm.captureVideoUri = null
+            vm.analysisState = AnalysisState.Error(context.getString(R.string.recording_camera_unavailable))
+        }
+    }
+
+    val cameraPermissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                launchVideoCapture()
+            } else {
+                vm.analysisState = AnalysisState.Error(context.getString(R.string.recording_camera_permission_required))
             }
         }
+
+    fun startVideoCapture() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            launchVideoCapture()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -232,8 +277,8 @@ fun analyzeScreen(vm: AppViewModel) {
                     Text(stringResource(R.string.pick_video))
                 }
                 OutlinedButton(
-                    onClick = { captureVideoLauncher.launch(createCaptureUri()) },
-                    modifier = Modifier.weight(1f),
+                    onClick = { startVideoCapture() },
+                    modifier = Modifier.weight(1f).testTag("analysis_record_video"),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Violet),
                     border = androidx.compose.foundation.BorderStroke(1.dp, AppColors.Violet.copy(alpha = 0.5f)),
                 ) {
@@ -384,7 +429,8 @@ fun analyzeScreen(vm: AppViewModel) {
                             .clip(RoundedCornerShape(12.dp))
                             .background(AppColors.Red.copy(alpha = 0.15f))
                             .border(1.dp, AppColors.Red.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                            .padding(16.dp),
+                            .padding(16.dp)
+                            .testTag("analysis_error"),
                 ) {
                     Text(stringResource(R.string.error_prefix, msg), color = AppColors.Red, fontSize = 14.sp)
                 }
