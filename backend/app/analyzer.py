@@ -272,6 +272,54 @@ def _cadence_from_strikes(data: dict, frames: list[tuple[float, str]]) -> float 
     return round(cadence) if 120 <= cadence <= 220 else None
 
 
+def _reconcile_video_cadence(metric: Metric, cadence: float, language: str) -> None:
+    """Keep cadence's estimate, form score, and coaching label consistent."""
+    if 160 <= cadence <= 180:
+        metric.score, metric.status = 0.85, "Good"
+        category = "target"
+    elif 145 <= cadence <= 195:
+        metric.score, metric.status = 0.65, "Moderate"
+        category = "near"
+    else:
+        metric.score, metric.status = 0.4, "Needs work"
+        category = "below" if cadence < 160 else "above"
+
+    metric.estimated_value = cadence
+    metric.unit = "spm"
+    messages = {
+        "en": {
+            "target": "within the 160–180 spm target",
+            "near": "near the 160–180 spm target",
+            "below": "below the 160–180 spm target",
+            "above": "above the 160–180 spm target",
+        },
+        "zh": {
+            "target": "处于 160–180 步/分钟的目标范围",
+            "near": "接近 160–180 步/分钟的目标范围",
+            "below": "低于 160–180 步/分钟的目标范围",
+            "above": "高于 160–180 步/分钟的目标范围",
+        },
+        "nl": {
+            "target": "binnen het streefbereik van 160–180 stappen/min",
+            "near": "dicht bij het streefbereik van 160–180 stappen/min",
+            "below": "onder het streefbereik van 160–180 stappen/min",
+            "above": "boven het streefbereik van 160–180 stappen/min",
+        },
+    }
+    if language.startswith("zh"):
+        metric.explanation = f"根据可见落脚动作估计，步频约为 {cadence:.0f} 步/分钟，{messages['zh'][category]}。"
+    elif language == "nl":
+        metric.explanation = (
+            f"Geschatte cadans uit zichtbare voetlandingen: ongeveer {cadence:.0f} "
+            f"stappen/min, {messages['nl'][category]}."
+        )
+    else:
+        metric.explanation = (
+            f"Estimated cadence from visible foot strikes: approximately {cadence:.0f} spm, "
+            f"{messages['en'][category]}."
+        )
+
+
 def _parse_issues(data: dict) -> list[Issue]:
     return [
         Issue(
@@ -328,8 +376,7 @@ def analyze_running_video(
         metric.estimated_value = None
         metric.unit = None
         if metric.name == "Cadence" and cadence is not None and metric.status != "Not measurable":
-            metric.estimated_value = cadence
-            metric.unit = "spm"
+            _reconcile_video_cadence(metric, cadence, language)
     metric_map: dict[str, Metric] = {m.name: m for m in llm_metrics}
 
     # --- Deterministic Form Score: weighted average of core biomechanical metrics ---

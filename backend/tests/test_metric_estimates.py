@@ -1,5 +1,6 @@
 from app import analyzer
-from app.analyzer import _cadence_from_strikes
+from app.analyzer import _cadence_from_strikes, _reconcile_video_cadence
+from app.schemas import Metric
 
 
 def _frames():
@@ -77,4 +78,68 @@ def test_video_response_exposes_only_server_derived_cadence(monkeypatch):
     assert result.metrics[0].unit == "spm"
     assert result.metrics[1].estimated_value is None
     assert result.metrics[1].unit is None
-    assert result.metrics[0].score == 0.6
+    assert result.metrics[0].score == 0.4
+    assert result.metrics[0].status == "Needs work"
+    # Weighted cadence (0.30) and trunk lean (0.25), then video-quality factor 0.97.
+    assert result.confidence == 0.52
+
+
+def test_130_spm_cannot_be_labeled_good_even_if_model_said_good():
+    metric = Metric(
+        name="Cadence",
+        score=0.9,
+        status="Good",
+        explanation="Great cadence.",
+    )
+
+    _reconcile_video_cadence(metric, 130, "en")
+
+    assert metric.estimated_value == 130
+    assert metric.unit == "spm"
+    assert metric.status == "Needs work"
+    assert metric.score == 0.4
+    assert "130 spm" in metric.explanation
+    assert "below" in metric.explanation
+    assert "Great cadence" not in metric.explanation
+
+
+def test_in_range_estimate_is_consistently_good_and_localized():
+    metric = Metric(name="Cadence", score=0.3, status="Needs work", explanation="slow")
+
+    _reconcile_video_cadence(metric, 170, "zh-Hans")
+
+    assert metric.estimated_value == 170
+    assert metric.status == "Good"
+    assert metric.score == 0.85
+    assert "170" in metric.explanation
+    assert "目标范围" in metric.explanation
+
+
+def test_video_without_strike_evidence_preserves_qualitative_cadence(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only")
+    monkeypatch.setattr(analyzer, "_extract_frames", lambda *_args, **_kwargs: _frames())
+    monkeypatch.setattr(analyzer, "OpenAI", lambda **_kwargs: object())
+    monkeypatch.setattr(
+        analyzer,
+        "_request_video_analysis",
+        lambda *_args: {
+            "summary": "ok",
+            "foot_strike_times_seconds": [],
+            "metrics": [
+                {
+                    "name": "Cadence",
+                    "score": 0.7,
+                    "status": "Moderate",
+                    "explanation": "Visible steps appear steady.",
+                }
+            ],
+            "issues": [],
+        },
+    )
+
+    result = analyzer.analyze_running_video(b"fake", "test.mp4")
+
+    assert result.metrics[0].estimated_value is None
+    assert result.metrics[0].score == 0.7
+    assert result.metrics[0].status == "Moderate"
+    assert result.metrics[0].explanation == "Visible steps appear steady."
