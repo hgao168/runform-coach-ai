@@ -173,6 +173,39 @@ fun analysisResultScreen(
                     Text("${(result.confidence * 100).toInt()}%", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Text(result.summary, color = AppColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+                    Spacer(Modifier.height(8.dp))
+                    val estimates = result.metrics.mapNotNull { metric -> metricEstimate(metric)?.let { metric.name to it } }
+                    Column(modifier = Modifier.testTag("analysis_metric_values_summary")) {
+                        if (estimates.isEmpty()) {
+                            Text(
+                                stringResource(R.string.metric_values_unavailable),
+                                color = AppColors.TextMuted,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.metric_values_label),
+                                color = AppColors.TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            estimates.forEach { (name, estimate) ->
+                                Text(
+                                    text = stringResource(R.string.metric_estimate_format, name, estimate.display()),
+                                    color = AppColors.TextSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                        }
+                        Text(
+                            stringResource(R.string.metric_score_explainer),
+                            color = AppColors.TextMuted,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
                 }
             }
         }
@@ -493,6 +526,14 @@ private fun metricRow(metric: Metric) {
             }
         }
         metricBar(progress = metric.score.toFloat(), color = metricColor)
+        metricEstimate(metric)?.let { estimate ->
+            Text(
+                stringResource(R.string.metric_estimate_format, metric.name, estimate.display()),
+                modifier = Modifier.testTag("analysis_metric_estimate"),
+                color = AppColors.TextSecondary,
+                fontSize = 12.sp,
+            )
+        }
         Text(metric.explanation, color = AppColors.TextMuted, fontSize = 12.sp, lineHeight = 16.sp)
         // P1: Injury risk hint below explanation
         if (injuryHint != null) {

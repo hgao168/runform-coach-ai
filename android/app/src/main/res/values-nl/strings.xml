@@ -55,6 +55,10 @@
     <!-- ── Analysis result ───────────────────────────────────────────────── -->
     <string name="overall_score">Algemene Score</string>
     <string name="movement_metrics_title">Bewegingsmetrieken</string>
+    <string name="metric_values_label">Geschatte waarden</string>
+    <string name="metric_values_unavailable">In deze analyse zijn geen fysieke waarden gemeten. Percentages zijn vormscores, geen cadans of gewrichtshoeken.</string>
+    <string name="metric_estimate_format">%1$s: ongeveer %2$s</string>
+    <string name="metric_score_explainer">De percentages hieronder zijn vormscores, geen fysieke metingen.</string>
     <string name="strength_focus_title">Krachttraining</string>
     <string name="watch_video">Bekijk video</string>
     <string name="exercise_prescription">%1$s • %2$d sets • %3$s • %4$dx/week</string>

@@ -58,6 +58,10 @@
     <!-- ── Analysis result ───────────────────────────────────────────────── -->
     <string name="overall_score">Overall Score</string>
     <string name="movement_metrics_title">Movement Metrics</string>
+    <string name="metric_values_label">Estimated values</string>
+    <string name="metric_values_unavailable">Physical values were not measured in this analysis. Percentages are form scores, not cadence or joint angles.</string>
+    <string name="metric_estimate_format">%1$s: approximately %2$s</string>
+    <string name="metric_score_explainer">Percentages below are form scores, not physical measurements.</string>
     <string name="strength_focus_title">Strength Focus</string>
     <string name="watch_video">Watch video</string>
     <string name="exercise_prescription">%1$s • %2$d sets • %3$s • %4$dx/week</string>

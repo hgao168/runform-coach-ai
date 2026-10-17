@@ -19,6 +19,8 @@ data class Metric(
     val score: Double,
     val status: String,
     val explanation: String,
+    @SerializedName("estimated_value") val estimatedValue: Double? = null,
+    @SerializedName("unit") val unit: String? = null,
 )
 
 data class Issue(

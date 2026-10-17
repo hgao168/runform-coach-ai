@@ -63,6 +63,10 @@
     <!-- ── Analysis result ───────────────────────────────────────────────── -->
     <string name="overall_score">综合评分</string>
     <string name="movement_metrics_title">运动指标</string>
+    <string name="metric_values_label">估计数值</string>
+    <string name="metric_values_unavailable">本次分析未测得实际数值。百分比是动作评分，不代表步频或关节角度。</string>
+    <string name="metric_estimate_format">%1$s：约 %2$s</string>
+    <string name="metric_score_explainer">下方百分比为动作评分，并非实际测量数值。</string>
     <string name="strength_focus_title">力量训练</string>
     <string name="watch_video">观看视频</string>
     <string name="exercise_prescription">%1$s • %2$d 组 • %3$s • 每周 %4$d 次</string>
