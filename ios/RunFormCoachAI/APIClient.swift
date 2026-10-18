@@ -383,13 +383,45 @@ final class APIClient {
     }
 
     func googleAuth(accessToken: String) async throws -> AuthResponse {
-        let payload = GoogleAuthRequest(accessToken: accessToken)
-        return try await requestAuth(
-            path: "google",
-            payload: payload,
-            notFoundMessage: "Auth google route not found",
-            exhaustedMessage: "Unable to reach auth service from available backends."
-        )
+        let endpoint = try Self.resolvedAuthBaseURL().appendingPathComponent("api/v1/auth/google")
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 20
+        request.httpBody = try JSONEncoder().encode(GoogleAuthRequest(accessToken: accessToken))
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.server("Google sign-in service unavailable.")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw APIError.server(
+                Self.extractServerMessage(from: data, fallback: "Google sign-in failed."),
+                statusCode: http.statusCode
+            )
+        }
+        return try JSONDecoder().decode(AuthResponse.self, from: data)
+    }
+
+    func linkGoogle(password: String, idToken: String) async throws -> AuthResponse {
+        let endpoint = try Self.resolvedAuthBaseURL()
+            .appendingPathComponent("api/v1/auth/google/link")
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 20
+        try authorize(&request)
+        request.httpBody = try JSONEncoder().encode(GoogleLinkRequest(password: password, idToken: idToken))
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.server("Google linking service unavailable.")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw APIError.server(
+                Self.extractServerMessage(from: data, fallback: "Google account could not be linked."),
+                statusCode: http.statusCode
+            )
+        }
+        return try JSONDecoder().decode(AuthResponse.self, from: data)
     }
 
     func requestPasswordReset(email: String) async throws -> PasswordResetRequestResponse {

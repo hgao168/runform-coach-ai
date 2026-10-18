@@ -24,6 +24,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 
 from .analyzer import analyze_from_metrics, analyze_running_video, generate_plan
 from .athletes import compare_with_athlete, get_all_athletes
@@ -55,6 +56,7 @@ from .schemas import (
     FeedbackSubmitRequest,
     FeedbackSubmitResponse,
     GoogleAuthRequest,
+    GoogleLinkRequest,
     GoogleCallbackRequest,
     AuthResponse,
     RegisterRequest,
@@ -355,6 +357,7 @@ def save_profile(
 GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_IOS_CLIENT_ID = os.getenv("GOOGLE_IOS_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
 EMAIL_VERIFICATION_TOKEN_TTL_MINUTES = int(os.getenv("EMAIL_VERIFICATION_TOKEN_TTL_MINUTES", "1440"))
 EMAIL_VERIFICATION_URL_BASE = os.getenv("EMAIL_VERIFICATION_URL_BASE", "").strip()
@@ -714,6 +717,64 @@ def _send_password_reset_email(recipient_email: str, reset_url: str) -> None:
     )
 
 
+async def _verified_google_id_token(id_token: str) -> tuple[str, str]:
+    allowed_audiences = {value for value in (GOOGLE_CLIENT_ID, GOOGLE_IOS_CLIENT_ID) if value}
+    if not allowed_audiences:
+        raise HTTPException(status_code=503, detail="Google linking is not configured on the server.")
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(GOOGLE_TOKENINFO_URL, params={"id_token": id_token})
+            response.raise_for_status()
+            claims = response.json()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=401, detail="Invalid Google ID token.") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Google token verification unavailable.") from exc
+    if claims.get("aud") not in allowed_audiences:
+        raise HTTPException(status_code=401, detail="Google token audience does not match this app.")
+    if claims.get("email_verified") not in (True, "true"):
+        raise HTTPException(status_code=401, detail="Google email address is not verified.")
+    subject = claims.get("sub")
+    email = claims.get("email")
+    if not isinstance(subject, str) or not subject or not isinstance(email, str) or not email:
+        raise HTTPException(status_code=401, detail="Google token is missing identity claims.")
+    return subject, _normalized_email(email)
+
+
+@app.post("/api/v1/auth/google/link", response_model=AuthResponse)
+@limiter.limit("10/minute")
+async def link_google(
+    request: Request,
+    payload: GoogleLinkRequest,
+    principal_id: str = Depends(require_principal),
+) -> AuthResponse:
+    # Both proofs are required: the current password account and the Google ID token.
+    with get_db_session() as session:
+        user = session.scalar(select(User).where(User.ios_user_id == principal_id))
+        if user is None or not user.password_hash or not _verify_password(payload.password, user.password_hash):
+            raise HTTPException(status_code=401, detail="Current password is incorrect.")
+    google_sub, google_email = await _verified_google_id_token(payload.id_token)
+    try:
+        with get_db_session() as session:
+            user = session.scalar(select(User).where(User.ios_user_id == principal_id))
+            if user is None or not user.password_hash or not _verify_password(payload.password, user.password_hash):
+                raise HTTPException(status_code=401, detail="Current password is incorrect.")
+            if _normalized_email(user.email or "") != google_email:
+                raise HTTPException(status_code=409, detail="Google email must match the signed-in account.")
+            other = session.scalar(select(User).where(User.google_sub == google_sub))
+            if other is not None and other.id != user.id:
+                raise HTTPException(status_code=409, detail="Google account is already linked elsewhere.")
+            if user.google_sub is not None and user.google_sub != google_sub:
+                raise HTTPException(status_code=409, detail="Account is already linked to another Google identity.")
+            user.google_sub = google_sub
+            session.commit()
+            session.refresh(user)
+            response_user = _user_to_response(user)
+    except IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="Google account is already linked elsewhere.") from exc
+    return AuthResponse(access_token=_make_access_token(principal_id), user=response_user)
+
+
 @app.post("/api/v1/auth/google", response_model=AuthResponse)
 async def google_auth(payload: GoogleAuthRequest) -> AuthResponse:
     """Verify a Google access_token via userinfo, create or find user, return session token."""
@@ -735,6 +796,8 @@ async def google_auth(payload: GoogleAuthRequest) -> AuthResponse:
     email = user_info.get("email")
     if not email:
         raise HTTPException(status_code=401, detail="Google token missing email field. Email scope may not be granted.")
+    if user_info.get("email_verified") not in (True, "true"):
+        raise HTTPException(status_code=401, detail="Google email address is not verified.")
     normalized_email = _normalized_email(email)
 
     google_sub = user_info.get("sub")
@@ -744,39 +807,19 @@ async def google_auth(payload: GoogleAuthRequest) -> AuthResponse:
     name = user_info.get("name", "") or email.split("@")[0]
 
     with get_db_session() as session:
-        # 2. Look up user by email
-        user = _find_user_by_email(session, normalized_email)
-
-        if user is not None:
-            # 3. Update google_sub if not set
-            if not user.google_sub:
-                user.google_sub = google_sub
-                session.commit()
-                session.refresh(user)
-        else:
-            # 4. Create new user
+        # Google subject, not email, is the account identity. Linking an
+        # existing password account requires a separate verified flow.
+        user = session.scalar(select(User).where(User.google_sub == google_sub))
+        if user is None:
+            if _find_user_by_email(session, normalized_email) is not None:
+                raise HTTPException(status_code=409, detail="Email is already registered with another sign-in method.")
             ios_user_id = f"google_{google_sub}"
-
-            # Check for collision on ios_user_id (edge case)
-            existing = session.scalar(select(User).where(User.ios_user_id == ios_user_id))
-            if existing is not None:
-                # Link existing user (by ios_user_id) to this Google account
-                existing.email = normalized_email
-                existing.google_sub = google_sub
-                existing.nickname = name
-                session.commit()
-                session.refresh(existing)
-                user = existing
-            else:
-                user = User(
-                    ios_user_id=ios_user_id,
-                    email=normalized_email,
-                    google_sub=google_sub,
-                    nickname=name,
-                )
-                session.add(user)
-                session.commit()
-                session.refresh(user)
+            if session.scalar(select(User.id).where(User.ios_user_id == ios_user_id)) is not None:
+                raise HTTPException(status_code=409, detail="Google account identity is already in use.")
+            user = User(ios_user_id=ios_user_id, email=normalized_email, google_sub=google_sub, nickname=name)
+            session.add(user)
+            session.commit()
+            session.refresh(user)
 
     access_token = _make_access_token(user.ios_user_id)
     return AuthResponse(access_token=access_token, user=_user_to_response(user))
@@ -826,6 +869,10 @@ async def google_callback(payload: GoogleCallbackRequest) -> AuthResponse:
     email = user_info.get("email")
     if not email:
         raise HTTPException(status_code=401, detail="Google token missing email field. Email scope may not be granted.")
+    if user_info.get("email_verified") not in (True, "true"):
+        raise HTTPException(status_code=401, detail="Google email address is not verified.")
+    if user_info.get("aud") != GOOGLE_CLIENT_ID:
+        raise HTTPException(status_code=401, detail="Google token audience does not match this app.")
     normalized_email = _normalized_email(email)
 
     google_sub = user_info.get("sub")
@@ -835,39 +882,17 @@ async def google_callback(payload: GoogleCallbackRequest) -> AuthResponse:
     name = user_info.get("name", "") or email.split("@")[0]
 
     with get_db_session() as session:
-        # 3. Look up user by email
-        user = _find_user_by_email(session, normalized_email)
-
-        if user is not None:
-            # Update google_sub if not set
-            if not user.google_sub:
-                user.google_sub = google_sub
-                session.commit()
-                session.refresh(user)
-        else:
-            # Create new user
+        user = session.scalar(select(User).where(User.google_sub == google_sub))
+        if user is None:
+            if _find_user_by_email(session, normalized_email) is not None:
+                raise HTTPException(status_code=409, detail="Email is already registered with another sign-in method.")
             ios_user_id = f"google_{google_sub}"
-
-            # Check for collision on ios_user_id (edge case)
-            existing = session.scalar(select(User).where(User.ios_user_id == ios_user_id))
-            if existing is not None:
-                # Link existing user (by ios_user_id) to this Google account
-                existing.email = normalized_email
-                existing.google_sub = google_sub
-                existing.nickname = name
-                session.commit()
-                session.refresh(existing)
-                user = existing
-            else:
-                user = User(
-                    ios_user_id=ios_user_id,
-                    email=normalized_email,
-                    google_sub=google_sub,
-                    nickname=name,
-                )
-                session.add(user)
-                session.commit()
-                session.refresh(user)
+            if session.scalar(select(User.id).where(User.ios_user_id == ios_user_id)) is not None:
+                raise HTTPException(status_code=409, detail="Google account identity is already in use.")
+            user = User(ios_user_id=ios_user_id, email=normalized_email, google_sub=google_sub, nickname=name)
+            session.add(user)
+            session.commit()
+            session.refresh(user)
 
     access_token = _make_access_token(user.ios_user_id)
     return AuthResponse(access_token=access_token, user=_user_to_response(user))

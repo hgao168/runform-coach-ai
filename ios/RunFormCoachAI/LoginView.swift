@@ -1,4 +1,10 @@
 import SwiftUI
+#if canImport(GoogleSignIn)
+import GoogleSignIn
+#endif
+#if canImport(UIKit)
+import UIKit
+#endif
 
 private enum LoginAuthMode: String, CaseIterable, Identifiable {
     case login = "Login"
@@ -128,6 +134,17 @@ struct LoginView: View {
 
                         if authMode == .login {
                             Button {
+                                signInWithGoogle()
+                            } label: {
+                                Label("Sign in with Google", systemImage: "person.crop.circle")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(GradientButtonStyle(disabled: isAuthBusy))
+                            .disabled(isAuthBusy)
+                        }
+
+                        if authMode == .login {
+                            Button {
                                 forgotPassword()
                             } label: {
                                 Text("Forgot password?")
@@ -234,6 +251,50 @@ struct LoginView: View {
                 }
             }
         }
+    }
+
+    private func signInWithGoogle() {
+        #if canImport(GoogleSignIn) && canImport(UIKit)
+        guard let clientID = Bundle.main.object(forInfoDictionaryKey: "GOOGLE_IOS_CLIENT_ID") as? String,
+              !clientID.isEmpty else {
+            authMessage = "Google Sign-In is not configured."
+            return
+        }
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }),
+              let presenter = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+            authMessage = "Unable to open Google Sign-In."
+            return
+        }
+        isAuthBusy = true
+        authMessage = nil
+        Task {
+            do {
+                GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
+                let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: presenter)
+                let response = try await APIClient.shared.googleAuth(
+                    accessToken: result.user.accessToken.tokenString
+                )
+                appStore.signIn(response)
+                authMessage = "Login successful."
+                onLoginSuccess?()
+                if dismissOnSuccess {
+                    dismiss()
+                }
+            } catch {
+                let detail = error.localizedDescription
+                if detail.contains("another sign-in method") {
+                    authMessage = "This email has a password account. Sign in with your password, then link Google in Profile."
+                } else {
+                    authMessage = detail
+                }
+            }
+            isAuthBusy = false
+        }
+        #else
+        authMessage = "Google Sign-In is unavailable on this build."
+        #endif
     }
 
     private func userFriendlyPasswordResetMessage(for error: Error) -> String {

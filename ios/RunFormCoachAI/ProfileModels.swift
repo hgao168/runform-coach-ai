@@ -240,3 +240,13 @@ struct GoogleAuthRequest: Encodable {
         case accessToken = "access_token"
     }
 }
+
+struct GoogleLinkRequest: Encodable {
+    let password: String
+    let idToken: String
+
+    enum CodingKeys: String, CodingKey {
+        case password
+        case idToken = "id_token"
+    }
+}

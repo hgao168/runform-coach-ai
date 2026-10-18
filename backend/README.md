@@ -27,6 +27,16 @@ send it as `X-Service-Key`. `MAX_ANALYZE_VIDEO_BYTES` optionally adjusts the
 raw-video upload cap (default 100 MiB); an upload beyond the cap returns HTTP
 413.
 
+To enable iOS Google account linking in staging, set `GOOGLE_IOS_CLIENT_ID`
+to the iOS OAuth client ID embedded in the staging app. The server checks
+Google ID-token audience against this value (or `GOOGLE_CLIENT_ID` for web
+clients); if neither is configured, linking fails closed with HTTP 503.
+An existing password account can link only after a valid signed session,
+current password recheck, and a verified Google ID token whose email matches
+the account. Google sign-in with an unlinked password email returns HTTP 409
+and the user must link from Profile first. Do not change production configuration
+as part of staging validation.
+
 ## Postgres setup (Phase 1)
 
 Set `DATABASE_URL` on Railway for the backend service.

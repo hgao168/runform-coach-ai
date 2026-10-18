@@ -1,5 +1,8 @@
 import SwiftUI
 import AuthenticationServices
+#if canImport(GoogleSignIn)
+import GoogleSignIn
+#endif
 
 #if canImport(UIKit)
 import UIKit
@@ -30,6 +33,9 @@ struct ProfileView: View {
     @State private var savedMessage: String?
     @State private var emailError: String?
     @State private var stravaMessage: String?
+    @State private var googleLinkPassword = ""
+    @State private var googleLinkMessage: String?
+    @State private var isLinkingGoogle = false
     @State private var lastSyncedAt: Date?
     @State private var isLoadingStravaStatus = false
     @State private var isSyncingStravaRuns = false
@@ -88,6 +94,8 @@ struct ProfileView: View {
                 }
             }
             .onChange(of: appStore.currentUser) { currentUser in
+                googleLinkPassword = ""
+                googleLinkMessage = nil
                 loadDraftFromStore()
                 if currentUser != nil {
                     refreshStravaStatus()
@@ -349,6 +357,29 @@ struct ProfileView: View {
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.55))
                         }
+                    }
+
+                    if currentUser.googleSub != nil {
+                        Text("Google account linked")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.mint)
+                    } else {
+                        SecureField("Current password", text: $googleLinkPassword)
+                            .textContentType(.password)
+                            .autocorrectionDisabled()
+                        Button {
+                            linkGoogleAccount()
+                        } label: {
+                            Label("Link Google account", systemImage: "link")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(GradientButtonStyle(disabled: isLinkingGoogle))
+                        .disabled(isLinkingGoogle || googleLinkPassword.isEmpty)
+                    }
+                    if let googleLinkMessage {
+                        Text(googleLinkMessage)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.75))
                     }
 
                     Button(role: .destructive) {
@@ -703,10 +734,68 @@ struct ProfileView: View {
     }
 
     private func signOff() {
+        googleLinkPassword = ""
+        googleLinkMessage = nil
         appStore.signOut()
         appStore.updateStravaStatus(nil)
         stravaMessage = nil
         savedMessage = "Signed out"
+    }
+
+    private func linkGoogleAccount() {
+        #if canImport(GoogleSignIn) && canImport(UIKit)
+        guard let accountID = appStore.currentUser?.id,
+              appStore.accessToken != nil,
+              !googleLinkPassword.isEmpty else {
+            googleLinkMessage = "Sign in and enter your current password first."
+            return
+        }
+        guard let clientID = Bundle.main.object(forInfoDictionaryKey: "GOOGLE_IOS_CLIENT_ID") as? String,
+              !clientID.isEmpty else {
+            googleLinkMessage = "Google Sign-In is not configured."
+            return
+        }
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }),
+              let presenter = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+            googleLinkMessage = "Unable to open Google Sign-In."
+            return
+        }
+        let password = googleLinkPassword
+        isLinkingGoogle = true
+        googleLinkMessage = nil
+        Task {
+            do {
+                GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
+                let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: presenter)
+                guard let idToken = result.user.idToken?.tokenString else {
+                    googleLinkMessage = "Google did not provide an ID token."
+                    isLinkingGoogle = false
+                    return
+                }
+                guard appStore.currentUser?.id == accountID else {
+                    googleLinkMessage = "Account changed during linking. Sign in again."
+                    isLinkingGoogle = false
+                    return
+                }
+                let response = try await APIClient.shared.linkGoogle(password: password, idToken: idToken)
+                guard appStore.currentUser?.id == accountID, response.user.id == accountID else {
+                    googleLinkMessage = "Account changed during linking. Sign in again."
+                    isLinkingGoogle = false
+                    return
+                }
+                appStore.signIn(response)
+                googleLinkPassword = ""
+                googleLinkMessage = "Google account linked."
+            } catch {
+                googleLinkMessage = error.localizedDescription
+            }
+            isLinkingGoogle = false
+        }
+        #else
+        googleLinkMessage = "Google Sign-In is unavailable on this build."
+        #endif
     }
 
     private func dismissKeyboard() {

@@ -1,5 +1,8 @@
 import SwiftUI
 import os.signpost
+#if canImport(GoogleSignIn)
+import GoogleSignIn
+#endif
 
 @main
 struct RunFormCoachAIApp: App {
@@ -14,6 +17,11 @@ struct RunFormCoachAIApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(appStore)
+                .onOpenURL { url in
+                    #if canImport(GoogleSignIn)
+                    _ = GIDSignIn.sharedInstance.handle(url)
+                    #endif
+                }
                 .onAppear {
                     if !launchCompleted {
                         launchCompleted = true

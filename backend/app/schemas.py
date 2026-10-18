@@ -671,6 +671,10 @@ class ShareImageRequest(BaseModel):
 class GoogleAuthRequest(BaseModel):
     access_token: str
 
+class GoogleLinkRequest(BaseModel):
+    password: str
+    id_token: str
+
 class GoogleCallbackRequest(BaseModel):
     code: str
     redirect_uri: str
