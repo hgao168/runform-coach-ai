@@ -37,6 +37,12 @@ the account. Google sign-in with an unlinked password email returns HTTP 409
 and the user must link from Profile first. Do not change production configuration
 as part of staging validation.
 
+The iOS Debug build sends Strava requests to staging, not production. Before
+testing Strava connect/sync there, configure the staging Strava OAuth client,
+redirect URL, and callback to land on staging; otherwise those features may
+remain unavailable in staging. The iOS Release build and production settings
+are unchanged.
+
 ## Postgres setup (Phase 1)
 
 Set `DATABASE_URL` on Railway for the backend service.
