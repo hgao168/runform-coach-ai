@@ -23,9 +23,9 @@ async def test_list_challenges_no_auth(client: AsyncClient):
 
 
 @pytest.mark.anyio
-async def test_list_challenges_with_user(client: AsyncClient, test_user: str):
+async def test_list_challenges_with_user(client: AsyncClient, test_user: str, auth_headers):
     """GET /api/v1/challenges?ios_user_id=X includes personal participation fields."""
-    resp = await client.get(f"/api/v1/challenges?ios_user_id={test_user}")
+    resp = await client.get(f"/api/v1/challenges?ios_user_id={test_user}", headers=auth_headers(test_user))
     assert resp.status_code == 200
     data = resp.json()
     challenge = [c for c in data if c["id"] == CHALLENGE_ID][0]
@@ -51,11 +51,11 @@ async def test_leaderboard_returns_list(client: AsyncClient):
 
 
 @pytest.mark.anyio
-async def test_leaderboard_with_joined_user(client: AsyncClient, test_user: str):
+async def test_leaderboard_with_joined_user(client: AsyncClient, test_user: str, auth_headers):
     """After joining and adding a session, user appears on leaderboard."""
     # Join
     await client.post(f"/api/v1/challenges/{CHALLENGE_ID}/join",
-                      json={"ios_user_id": test_user})
+                      json={"ios_user_id": test_user}, headers=auth_headers(test_user))
 
     # Add a run session
     import tests.conftest as cf
@@ -86,11 +86,11 @@ async def test_leaderboard_with_joined_user(client: AsyncClient, test_user: str)
 
 
 @pytest.mark.anyio
-async def test_leaderboard_is_me_flag(client: AsyncClient, test_user: str):
+async def test_leaderboard_is_me_flag(client: AsyncClient, test_user: str, auth_headers):
     """When ios_user_id is provided, the calling user gets is_me=true."""
     # Join and add a session so user appears on leaderboard
     await client.post(f"/api/v1/challenges/{CHALLENGE_ID}/join",
-                      json={"ios_user_id": test_user})
+                      json={"ios_user_id": test_user}, headers=auth_headers(test_user))
     import tests.conftest as cf
     from app.db_models import User, RunSession
     from datetime import datetime, timezone, timedelta
@@ -109,7 +109,8 @@ async def test_leaderboard_is_me_flag(client: AsyncClient, test_user: str):
         sess.commit()
 
     resp = await client.get(
-        f"/api/v1/challenges/{CHALLENGE_ID}/leaderboard?ios_user_id={test_user}"
+        f"/api/v1/challenges/{CHALLENGE_ID}/leaderboard?ios_user_id={test_user}",
+        headers=auth_headers(test_user),
     )
     assert resp.status_code == 200
     data = resp.json()

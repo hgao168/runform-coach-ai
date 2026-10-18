@@ -14,26 +14,29 @@ interface AnalysisDao {
     suspend fun insert(entity: AnalysisHistoryEntity): Long
 
     /** Flow-emitting all records, newest first (reactive UI). */
-    @Query("SELECT * FROM analysis_history ORDER BY created_at DESC")
-    fun observeAll(): Flow<List<AnalysisHistoryEntity>>
+    @Query("SELECT * FROM analysis_history WHERE user_id = :userId ORDER BY created_at DESC")
+    fun observeAll(userId: String): Flow<List<AnalysisHistoryEntity>>
 
     /** One-shot query for migration helpers. */
-    @Query("SELECT * FROM analysis_history ORDER BY created_at DESC")
-    suspend fun getAll(): List<AnalysisHistoryEntity>
+    @Query("SELECT * FROM analysis_history WHERE user_id = :userId ORDER BY created_at DESC")
+    suspend fun getAll(userId: String): List<AnalysisHistoryEntity>
 
     /** Fetch single record by ID. */
-    @Query("SELECT * FROM analysis_history WHERE id = :id")
-    suspend fun getById(id: Long): AnalysisHistoryEntity?
+    @Query("SELECT * FROM analysis_history WHERE id = :id AND user_id = :userId")
+    suspend fun getById(
+        id: Long,
+        userId: String,
+    ): AnalysisHistoryEntity?
 
     /** Delete a specific record. */
     @Delete
     suspend fun delete(entity: AnalysisHistoryEntity)
 
     /** Delete all records (e.g. clear history). */
-    @Query("DELETE FROM analysis_history")
-    suspend fun deleteAll()
+    @Query("DELETE FROM analysis_history WHERE user_id = :userId")
+    suspend fun deleteAll(userId: String)
 
     /** Count total records for this user. */
     @Query("SELECT COUNT(*) FROM analysis_history WHERE user_id = :userId")
-    suspend fun countByUser(userId: String = "local"): Int
+    suspend fun countByUser(userId: String): Int
 }

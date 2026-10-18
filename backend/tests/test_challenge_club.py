@@ -11,6 +11,11 @@ from httpx import AsyncClient
 from app.db_models import ChallengeParticipant, CoachCode, CoachStudent, RunSession, User
 
 
+@pytest.fixture(autouse=True)
+def signed_test_user(client, test_user, auth_headers):
+    client.headers.update(auth_headers(test_user))
+
+
 def _get_session_factory():
     import tests.conftest as cf
     return cf._test_session_factory
@@ -237,14 +242,17 @@ async def test_club_leaderboard_returns_ranked_entries(client: AsyncClient, club
 
 
 @pytest.mark.anyio
-async def test_club_leaderboard_is_me_flag(client: AsyncClient, club_setup):
+async def test_club_leaderboard_is_me_flag(client: AsyncClient, club_setup, auth_headers):
     """When ios_user_id is passed, matching entries get is_me=true."""
     coach_ios_id, coach_code, s1_id, s2_id = club_setup
     _add_run_session(s1_id, days_ago=0, cadence=170.0, osc=0.08)
     _add_run_session(s2_id, days_ago=0, cadence=160.0, osc=0.09)
 
     # Requesting as student 2
-    resp = await client.get(f"/api/v1/clubs/{coach_code}/leaderboard?ios_user_id={s2_id}")
+    resp = await client.get(
+        f"/api/v1/clubs/{coach_code}/leaderboard?ios_user_id={s2_id}",
+        headers=auth_headers(s2_id),
+    )
     assert resp.status_code == 200
     data = resp.json()
     assert len(data["members"]) == 2

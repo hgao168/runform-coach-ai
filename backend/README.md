@@ -11,6 +11,22 @@ iOS now extracts Apple Vision pose metrics locally and sends only JSON metrics t
 
 Deploy to Railway after copying `backend/app/*.py` and `backend/requirements.txt`.
 
+## Staging security configuration
+
+Before deploying this revision to **staging**, set `AUTH_TOKEN_SECRET` to a
+staging-specific random secret of at least 32 characters. Authentication fails
+closed with HTTP 503 if it is absent or too short; `GET /health` reports
+`auth: "not_configured"` and `status: "degraded"`. Previously issued
+`movenova_<user-id>` tokens are not accepted, so existing clients must sign in
+again after the staging update. Do not copy a production signing secret into
+staging or deploy this revision to production as part of staging validation.
+
+If the scheduled challenge notification job is used, configure a separate
+`CHALLENGE_NOTIFY_SECRET` (at least 32 characters) in the staging service and
+send it as `X-Service-Key`. `MAX_ANALYZE_VIDEO_BYTES` optionally adjusts the
+raw-video upload cap (default 100 MiB); an upload beyond the cap returns HTTP
+413.
+
 ## Postgres setup (Phase 1)
 
 Set `DATABASE_URL` on Railway for the backend service.

@@ -9,6 +9,7 @@ import androidx.room.RoomDatabase
  * Schema version history:
  *   version 1 — Initial schema (analysis_history, saved_plans, runner_profiles)
  *   version 2 — Added pending_feedback table for offline feedback cache (RF-203)
+ *   version 3 — Bind pending feedback to an account; legacy rows stay quarantined as local
  */
 @Database(
     entities = [
@@ -17,7 +18,7 @@ import androidx.room.RoomDatabase
         RunnerProfileEntity::class,
         FeedbackEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class RunFormDatabase : RoomDatabase() {

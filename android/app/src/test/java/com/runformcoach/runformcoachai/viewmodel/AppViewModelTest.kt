@@ -7,11 +7,13 @@ import com.google.gson.Gson
 import com.runformcoach.runformcoachai.AnalysisResponse
 import com.runformcoach.runformcoachai.AnalysisState
 import com.runformcoach.runformcoachai.AppViewModel
+import com.runformcoach.runformcoachai.AuthResponse
 import com.runformcoach.runformcoachai.Exercise
 import com.runformcoach.runformcoachai.Issue
 import com.runformcoach.runformcoachai.Metric
 import com.runformcoach.runformcoachai.RunFormApi
 import com.runformcoach.runformcoachai.TesterProfile
+import com.runformcoach.runformcoachai.UserResponse
 import com.runformcoach.runformcoachai.auth.TokenManager
 import com.runformcoach.runformcoachai.data.AnalysisDao
 import com.runformcoach.runformcoachai.data.AnalysisHistoryEntity
@@ -26,6 +28,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
@@ -78,11 +81,13 @@ class AppViewModelTest {
     @BeforeEach
     fun setup() {
         Dispatchers.setMain(testDispatcher)
+        every { tokenManager.isAuthenticated } returns true
+        every { tokenManager.currentUserId } returns "test-account"
         // DAOs return empty by default
-        coEvery { profileDao.getByUser() } returns null
-        coEvery { analysisDao.observeAll() } returns emptyFlow()
-        coEvery { analysisDao.countByUser() } returns 0
-        every { planDao.observeAll() } returns emptyFlow()
+        coEvery { profileDao.getByUser(any()) } returns null
+        coEvery { analysisDao.observeAll(any()) } returns emptyFlow()
+        coEvery { analysisDao.countByUser(any()) } returns 0
+        every { planDao.observeAll(any()) } returns emptyFlow()
 
         viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
     }
@@ -289,7 +294,7 @@ class AppViewModelTest {
     @Test
     fun `history is initially empty`() =
         runTest {
-            coEvery { analysisDao.observeAll() } returns flowOf(emptyList())
+            coEvery { analysisDao.observeAll(any()) } returns flowOf(emptyList())
             advanceUntilIdle()
             assertTrue(viewModel.history.isEmpty())
         }
@@ -308,8 +313,8 @@ class AppViewModelTest {
                     createdAt = 1000L,
                 )
 
-            coEvery { analysisDao.observeAll() } returns flowOf(listOf(entity))
-            coEvery { profileDao.getByUser() } returns null
+            coEvery { analysisDao.observeAll(any()) } returns flowOf(listOf(entity))
+            coEvery { profileDao.getByUser(any()) } returns null
 
             // Re-create ViewModel so init picks up the flow
             viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
@@ -323,12 +328,12 @@ class AppViewModelTest {
     @Test
     fun `clearHistory deletes all from DAO`() =
         runTest {
-            coEvery { analysisDao.deleteAll() } just Runs
+            coEvery { analysisDao.deleteAll(any()) } just Runs
 
             viewModel.clearHistory()
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { analysisDao.deleteAll() }
+            coVerify(exactly = 1) { analysisDao.deleteAll("test-account") }
         }
 
     // ── Profile tests ──────────────────────────────────────────────────────────
@@ -374,8 +379,8 @@ class AppViewModelTest {
                     updatedAt = System.currentTimeMillis(),
                 )
 
-            coEvery { profileDao.getByUser() } returns entity
-            coEvery { analysisDao.observeAll() } returns emptyFlow()
+            coEvery { profileDao.getByUser(any()) } returns entity
+            coEvery { analysisDao.observeAll(any()) } returns emptyFlow()
 
             viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
             advanceUntilIdle()
@@ -388,8 +393,8 @@ class AppViewModelTest {
     @Test
     fun `profile defaults when Room returns null`() =
         runTest {
-            coEvery { profileDao.getByUser() } returns null
-            coEvery { analysisDao.observeAll() } returns emptyFlow()
+            coEvery { profileDao.getByUser(any()) } returns null
+            coEvery { analysisDao.observeAll(any()) } returns emptyFlow()
 
             viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
             advanceUntilIdle()
@@ -409,5 +414,59 @@ class AppViewModelTest {
             every { languagePreferences.getString("language", null) } returns "zh-CN"
 
             assertEquals(setOf("Tue", "Sun"), viewModel.planSelectedDays)
+        }
+
+    @Test
+    fun `account startup reads only current user's Room rows`() =
+        runTest {
+            advanceUntilIdle()
+
+            coVerify { profileDao.getByUser("test-account") }
+            verify { analysisDao.observeAll("test-account") }
+            verify { planDao.observeAll("test-account") }
+        }
+
+    @Test
+    fun `logout clears in-memory account state without deleting retained Room rows`() =
+        runTest {
+            coEvery { profileDao.upsert(any()) } returns Unit
+            viewModel.selectedVideoUri = mockk(relaxed = true)
+            viewModel.analysisState =
+                AnalysisState.Success(AnalysisResponse("private", 0.9, emptyList(), emptyList(), null))
+            viewModel.planState = com.runformcoach.runformcoachai.PlanState.Loading
+            viewModel.updateProfile(TesterProfile(firstName = "Private"))
+
+            viewModel.logout()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.analysisState is AnalysisState.Idle)
+            assertNull(viewModel.selectedVideoUri)
+            assertTrue(viewModel.planState is com.runformcoach.runformcoachai.PlanState.Idle)
+            assertEquals("Runner", viewModel.profile.displayName)
+            assertTrue(viewModel.history.isEmpty())
+            assertTrue(viewModel.savedPlans.isEmpty())
+            verify { tokenManager.clear() }
+            coVerify(exactly = 0) { database.clearAllTables() }
+        }
+
+    @Test
+    fun `direct login switch observes only the new account after prior work stops`() =
+        runTest {
+            var activeId = "test-account"
+            every { tokenManager.currentUserId } answers { activeId }
+            every { tokenManager.currentUserId = any() } answers { activeId = firstArg() }
+            coEvery { api.login(any()) } returns AuthResponse("signed-token", UserResponse(id = "second-account"))
+            coEvery { profileDao.upsert(any()) } returns Unit
+            viewModel.updateProfile(TesterProfile(firstName = "Private"))
+            advanceUntilIdle()
+
+            viewModel.login("second@example.com", "password")
+            advanceUntilIdle()
+
+            assertEquals("second-account", activeId)
+            assertEquals("Runner", viewModel.profile.displayName)
+            coVerify { profileDao.getByUser("second-account") }
+            verify { analysisDao.observeAll("second-account") }
+            verify { planDao.observeAll("second-account") }
         }
 }

@@ -54,6 +54,7 @@ fun compareScreen(
     vm: AppViewModel,
     compareVm: CompareViewModel = hiltViewModel(),
 ) {
+    compareVm.bindAccount(vm.currentAccountId)
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = elite, 1 = custom
     val athleteListState by compareVm.athleteListState.collectAsState()
     val historyItems by compareVm.historyItems.collectAsState()

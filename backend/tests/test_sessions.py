@@ -7,6 +7,11 @@ Requires the test database fixture from conftest.py.
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def signed_user_client(client, test_user, auth_headers):
+    client.headers.update(auth_headers(test_user))
+
+
 # ── Helper payloads ───────────────────────────────────────────────────────────
 
 def _session_payload(ios_user_id: str = "test-user-001", **overrides) -> dict:
@@ -32,7 +37,7 @@ def _session_payload(ios_user_id: str = "test-user-001", **overrides) -> dict:
 async def test_create_session_requires_valid_user(client, test_user):
     """POST /sessions with valid payload returns 201 + session data."""
     payload = _session_payload(ios_user_id=test_user)
-    response = await client.post("/sessions", json=payload)
+    response = await client.post("/api/v1/sessions", json=payload)
     assert response.status_code == 201, response.text
     data = response.json()
     assert data["ios_user_id"] == test_user
@@ -46,11 +51,11 @@ async def test_create_session_requires_valid_user(client, test_user):
 
 
 @pytest.mark.anyio
-async def test_create_session_unknown_user_returns_404(client, test_user):
-    """POST /sessions with unknown ios_user_id returns 404."""
+async def test_create_session_other_account_returns_403(client, test_user):
+    """Authenticated user cannot create a session for another account."""
     payload = _session_payload(ios_user_id="nonexistent-user")
-    response = await client.post("/sessions", json=payload)
-    assert response.status_code == 404, response.text
+    response = await client.post("/api/v1/sessions", json=payload)
+    assert response.status_code == 403, response.text
 
 
 @pytest.mark.anyio
@@ -60,7 +65,7 @@ async def test_create_session_minimal_payload(client, test_user):
         "ios_user_id": test_user,
         "start_time": "2026-05-16T07:00:00+00:00",
     }
-    response = await client.post("/sessions", json=payload)
+    response = await client.post("/api/v1/sessions", json=payload)
     assert response.status_code == 201, response.text
     data = response.json()
     assert data["avg_cadence"] is None
@@ -70,7 +75,7 @@ async def test_create_session_minimal_payload(client, test_user):
 @pytest.mark.anyio
 async def test_create_session_rejects_missing_fields(client, test_user):
     """POST /sessions without required fields returns 422."""
-    response = await client.post("/sessions", json={})
+    response = await client.post("/api/v1/sessions", json={})
     assert response.status_code == 422, response.text
 
 
@@ -83,10 +88,10 @@ async def test_list_sessions_returns_paginated(client, test_user):
     # Create two sessions
     p1 = _session_payload(ios_user_id=test_user, start_time="2026-05-14T08:00:00+00:00", avg_cadence=160)
     p2 = _session_payload(ios_user_id=test_user, start_time="2026-05-15T08:00:00+00:00", avg_cadence=170)
-    await client.post("/sessions", json=p1)
-    await client.post("/sessions", json=p2)
+    await client.post("/api/v1/sessions", json=p1)
+    await client.post("/api/v1/sessions", json=p2)
 
-    response = await client.get(f"/sessions?ios_user_id={test_user}&limit=10")
+    response = await client.get(f"/api/v1/sessions?ios_user_id={test_user}&limit=10")
     assert response.status_code == 200, response.text
     data = response.json()
     assert isinstance(data, list)
@@ -104,21 +109,21 @@ async def test_list_sessions_respects_limit_offset(client, test_user):
             ios_user_id=test_user,
             start_time=f"2026-05-1{i+3}T08:00:00+00:00",
         )
-        await client.post("/sessions", json=p)
+        await client.post("/api/v1/sessions", json=p)
 
     # limit=2
-    r = await client.get(f"/sessions?ios_user_id={test_user}&limit=2&offset=0")
+    r = await client.get(f"/api/v1/sessions?ios_user_id={test_user}&limit=2&offset=0")
     assert len(r.json()) == 2
 
     # offset=1
-    r = await client.get(f"/sessions?ios_user_id={test_user}&limit=10&offset=1")
+    r = await client.get(f"/api/v1/sessions?ios_user_id={test_user}&limit=10&offset=1")
     assert len(r.json()) == 2
 
 
 @pytest.mark.anyio
 async def test_list_sessions_empty_for_new_user(client, test_user):
     """GET /sessions for user with no sessions returns empty list."""
-    response = await client.get(f"/sessions?ios_user_id={test_user}")
+    response = await client.get(f"/api/v1/sessions?ios_user_id={test_user}")
     assert response.status_code == 200, response.text
     assert response.json() == []
 
@@ -129,10 +134,10 @@ async def test_list_sessions_empty_for_new_user(client, test_user):
 @pytest.mark.anyio
 async def test_get_session_by_id(client, test_user):
     """GET /sessions/{id} returns a single session."""
-    r = await client.post("/sessions", json=_session_payload(ios_user_id=test_user))
+    r = await client.post("/api/v1/sessions", json=_session_payload(ios_user_id=test_user))
     session_id = r.json()["id"]
 
-    r2 = await client.get(f"/sessions/{session_id}?ios_user_id={test_user}")
+    r2 = await client.get(f"/api/v1/sessions/{session_id}?ios_user_id={test_user}")
     assert r2.status_code == 200, r2.text
     assert r2.json()["id"] == session_id
     assert r2.json()["metrics_json"] is not None
@@ -141,20 +146,20 @@ async def test_get_session_by_id(client, test_user):
 @pytest.mark.anyio
 async def test_get_session_not_found(client, test_user):
     """GET /sessions/{id} for missing session returns 404."""
-    r = await client.get(f"/sessions/99999?ios_user_id={test_user}")
+    r = await client.get(f"/api/v1/sessions/99999?ios_user_id={test_user}")
     assert r.status_code == 404, r.text
 
 
 @pytest.mark.anyio
 async def test_get_session_wrong_user(client, test_user):
-    """GET /sessions/{id} from a different user should 404."""
+    """GET /sessions/{id} with a different claimed user is forbidden."""
     # Create session owned by test_user
-    r = await client.post("/sessions", json=_session_payload(ios_user_id=test_user))
+    r = await client.post("/api/v1/sessions", json=_session_payload(ios_user_id=test_user))
     sid = r.json()["id"]
 
     # Try to access with a different user
-    r2 = await client.get(f"/sessions/{sid}?ios_user_id=other-user")
-    assert r2.status_code == 404, r2.text
+    r2 = await client.get(f"/api/v1/sessions/{sid}?ios_user_id=other-user")
+    assert r2.status_code == 403, r2.text
 
 
 # ── CRUD: Delete ─────────────────────────────────────────────────────────────
@@ -163,21 +168,21 @@ async def test_get_session_wrong_user(client, test_user):
 @pytest.mark.anyio
 async def test_delete_session(client, test_user):
     """DELETE /sessions/{id} removes the session."""
-    r = await client.post("/sessions", json=_session_payload(ios_user_id=test_user))
+    r = await client.post("/api/v1/sessions", json=_session_payload(ios_user_id=test_user))
     sid = r.json()["id"]
 
-    d = await client.delete(f"/sessions/{sid}?ios_user_id={test_user}")
+    d = await client.delete(f"/api/v1/sessions/{sid}?ios_user_id={test_user}")
     assert d.status_code == 204, d.text
 
     # Verify gone
-    r2 = await client.get(f"/sessions/{sid}?ios_user_id={test_user}")
+    r2 = await client.get(f"/api/v1/sessions/{sid}?ios_user_id={test_user}")
     assert r2.status_code == 404
 
 
 @pytest.mark.anyio
 async def test_delete_session_not_found(client, test_user):
     """DELETE /sessions/{id} for missing session returns 404."""
-    r = await client.delete(f"/sessions/99999?ios_user_id={test_user}")
+    r = await client.delete(f"/api/v1/sessions/99999?ios_user_id={test_user}")
     assert r.status_code == 404, r.text
 
 
@@ -196,9 +201,9 @@ async def test_trends_returns_chronological_arrays(client, test_user):
             avg_vertical_oscillation=7.0 + i,
             avg_gct=250.0 - i * 5,
         )
-        await client.post("/sessions", json=p)
+        await client.post("/api/v1/sessions", json=p)
 
-    r = await client.get(f"/sessions/trends?ios_user_id={test_user}&limit=10")
+    r = await client.get(f"/api/v1/sessions/trends?ios_user_id={test_user}&limit=10")
     assert r.status_code == 200, r.text
     data = r.json()
     assert data["session_count"] == 3
@@ -216,9 +221,9 @@ async def test_trends_respects_limit(client, test_user):
             start_time=f"2026-05-1{i+1}T08:00:00+00:00",
             avg_cadence=160 + i,
         )
-        await client.post("/sessions", json=p)
+        await client.post("/api/v1/sessions", json=p)
 
-    r = await client.get(f"/sessions/trends?ios_user_id={test_user}&limit=3")
+    r = await client.get(f"/api/v1/sessions/trends?ios_user_id={test_user}&limit=3")
     assert r.status_code == 200
     data = r.json()
     assert data["session_count"] == 3
@@ -235,9 +240,9 @@ async def test_trends_filter_metrics_param(client, test_user):
         avg_vertical_oscillation=8.0,
         avg_gct=240,
     )
-    await client.post("/sessions", json=p)
+    await client.post("/api/v1/sessions", json=p)
 
-    r = await client.get(f"/sessions/trends?ios_user_id={test_user}&metrics=cadence")
+    r = await client.get(f"/api/v1/sessions/trends?ios_user_id={test_user}&metrics=cadence")
     assert r.status_code == 200, r.text
     data = r.json()
     assert data["cadence"] == [170.0]
@@ -248,7 +253,7 @@ async def test_trends_filter_metrics_param(client, test_user):
 @pytest.mark.anyio
 async def test_trends_empty_for_new_user(client, test_user):
     """GET /sessions/trends for user with no sessions returns empty arrays."""
-    r = await client.get(f"/sessions/trends?ios_user_id={test_user}")
+    r = await client.get(f"/api/v1/sessions/trends?ios_user_id={test_user}")
     assert r.status_code == 200, r.text
     data = r.json()
     assert data["session_count"] == 0
@@ -261,7 +266,7 @@ async def test_trends_empty_for_new_user(client, test_user):
 @pytest.mark.anyio
 async def test_compare_sessions_side_by_side(client, test_user):
     """POST /sessions/compare returns side-by-side comparison."""
-    a = await client.post("/sessions", json=_session_payload(
+    a = await client.post("/api/v1/sessions", json=_session_payload(
         ios_user_id=test_user,
         start_time="2026-05-14T08:00:00+00:00",
         avg_cadence=160,
@@ -269,7 +274,7 @@ async def test_compare_sessions_side_by_side(client, test_user):
         avg_gct=260,
         duration_sec=2000,
     ))
-    b = await client.post("/sessions", json=_session_payload(
+    b = await client.post("/api/v1/sessions", json=_session_payload(
         ios_user_id=test_user,
         start_time="2026-05-15T08:00:00+00:00",
         avg_cadence=172,
@@ -280,7 +285,7 @@ async def test_compare_sessions_side_by_side(client, test_user):
     id_a = a.json()["id"]
     id_b = b.json()["id"]
 
-    r = await client.post("/sessions/compare", json={
+    r = await client.post("/api/v1/sessions/compare", json={
         "ios_user_id": test_user,
         "session_id_a": id_a,
         "session_id_b": id_b,
@@ -302,10 +307,10 @@ async def test_compare_sessions_side_by_side(client, test_user):
 @pytest.mark.anyio
 async def test_compare_session_not_found(client, test_user):
     """POST /sessions/compare with invalid session_id returns 404."""
-    a = await client.post("/sessions", json=_session_payload(ios_user_id=test_user))
+    a = await client.post("/api/v1/sessions", json=_session_payload(ios_user_id=test_user))
     id_a = a.json()["id"]
 
-    r = await client.post("/sessions/compare", json={
+    r = await client.post("/api/v1/sessions/compare", json={
         "ios_user_id": test_user,
         "session_id_a": id_a,
         "session_id_b": 99999,
@@ -315,13 +320,13 @@ async def test_compare_session_not_found(client, test_user):
 
 @pytest.mark.anyio
 async def test_compare_session_wrong_user(client, test_user):
-    """POST /sessions/compare with wrong ios_user_id returns 404."""
-    a = await client.post("/sessions", json=_session_payload(ios_user_id=test_user))
+    """POST /sessions/compare with wrong ios_user_id is forbidden."""
+    a = await client.post("/api/v1/sessions", json=_session_payload(ios_user_id=test_user))
     id_a = a.json()["id"]
 
-    r = await client.post("/sessions/compare", json={
+    r = await client.post("/api/v1/sessions/compare", json={
         "ios_user_id": "other-user",
         "session_id_a": id_a,
         "session_id_b": id_a,
     })
-    assert r.status_code == 404, r.text
+    assert r.status_code == 403, r.text

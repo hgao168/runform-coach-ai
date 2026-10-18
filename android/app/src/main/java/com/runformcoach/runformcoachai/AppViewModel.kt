@@ -22,9 +22,15 @@ import com.runformcoach.runformcoachai.di.VideoPartFactory
 import com.runformcoach.runformcoachai.utils.VideoCompressor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
@@ -97,6 +103,8 @@ class AppViewModel
         private val planDao: PlanDao,
     ) : ViewModel() {
         private val gson = Gson()
+        private var accountJob = SupervisorJob(viewModelScope.coroutineContext[Job])
+        private var accountScope = CoroutineScope(viewModelScope.coroutineContext + accountJob)
 
         // ── Analyze Tab ───────────────────────────────────────────────────────────
 
@@ -181,6 +189,9 @@ class AppViewModel
         var isAuthenticated by mutableStateOf(false)
             private set
 
+        val currentAccountId: String?
+            get() = tokenManager.currentUserId.takeIf { isAuthenticated }
+
         /** Login UI state. */
         var loginState by mutableStateOf<LoginState>(LoginState.Idle)
             private set
@@ -190,26 +201,57 @@ class AppViewModel
             private set
 
         init {
-            // One-shot SharedPreferences → Room migration, then load from Room
-            viewModelScope.launch {
+            isAuthenticated = tokenManager.isAuthenticated
+            if (isAuthenticated) {
+                accountScope.launch {
+                    MigrationHelper.migrateIfNeeded(appContext, database)
+                    loadProfile()
+                    observeHistory()
+                    observeSavedPlans()
+                }
+            }
+        }
+
+        private suspend fun startAccountSession() {
+            accountJob = SupervisorJob(viewModelScope.coroutineContext[Job])
+            accountScope = CoroutineScope(viewModelScope.coroutineContext + accountJob)
+            accountScope.launch {
                 MigrationHelper.migrateIfNeeded(appContext, database)
                 loadProfile()
                 observeHistory()
                 observeSavedPlans()
             }
-            // Check for existing token at startup (auto-login)
-            isAuthenticated = tokenManager.isAuthenticated
+        }
+
+        private fun resetAccountState() {
+            history = emptyList()
+            savedPlans = emptyList()
+            profile = TesterProfile()
+            planSelectedDays = DEFAULT_RUN_DAYS
+            resetAnalysis()
+            captureVideoUri = null
+            planState = PlanState.Idle
+            planType = "weekly"
+            marathonMajor = "Berlin"
+            marathonTargetTime = ""
+            marathonPlanWeeks = 16
+            trainingLevel = "Intermediate"
+            planDurationWeeks = null
+            planSubScreen = "main"
+            editingWeekIndex = 0
+            editingDayIndex = 0
         }
 
         // ── Analyze ───────────────────────────────────────────────────────────────
 
         /** Compress the selected video before analysis. Call this from the UI. */
         fun compressAndAnalyze() {
+            if (!isAuthenticated) return
             val uri = selectedVideoUri ?: return
             isCompressing = true
             compressionProgress = 0f
             compressionMessage = ""
-            viewModelScope.launch {
+            accountScope.launch {
                 try {
                     val originalSize =
                         withContext(Dispatchers.IO) {
@@ -240,6 +282,7 @@ class AppViewModel
                     isCompressing = false
                     compressionProgress = 1f
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     // Compression failed — proceed with original
                     compressedFilePath = null
                     compressionMessage = appMessage("Compression skipped: ${e.message}", "已跳过压缩：${e.message}")
@@ -251,9 +294,11 @@ class AppViewModel
 
         /** Start the actual analysis after compression (or skip). */
         fun analyzeVideo() {
+            if (!isAuthenticated) return
             val uri = selectedVideoUri ?: return
             analysisState = AnalysisState.Loading
-            viewModelScope.launch {
+            accountScope.launch {
+                val userId = tokenManager.currentUserId ?: return@launch
                 var uploadFile: File? = null
                 try {
                     val sourceUri =
@@ -274,12 +319,14 @@ class AppViewModel
                             AppLanguageManager.effectiveLanguageCode(appContext),
                         )
                     val result = api.analyzeVideo(videoPart, modePart, languagePart)
+                    if (!isActive) return@launch
                     analysisState = AnalysisState.Success(result)
-                    saveAnalysisToRoom(videoFile.name, sourceUri.toString(), result)
+                    saveAnalysisToRoom(userId, videoFile.name, sourceUri.toString(), result)
                     // Clean up compressed file
                     compressedFilePath?.let { File(it).delete() }
                     compressedFilePath = null
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     analysisState = AnalysisState.Error(analysisFailureMessage(e))
                 } finally {
                     uploadFile?.let { file ->
@@ -350,9 +397,10 @@ class AppViewModel
         // ── History (Room-backed) ─────────────────────────────────────────────────
 
         private fun observeHistory() {
-            viewModelScope.launch {
+            val userId = tokenManager.currentUserId ?: return
+            accountScope.launch {
                 analysisDao
-                    .observeAll()
+                    .observeAll(userId)
                     .map { entities -> entities.map { it.toDomainModel(gson) } }
                     .catch { } // silently ignore DB read errors
                     .collect { items -> history = items }
@@ -360,14 +408,15 @@ class AppViewModel
         }
 
         private fun saveAnalysisToRoom(
+            userId: String,
             filename: String,
             videoUri: String,
             result: AnalysisResponse,
         ) {
-            viewModelScope.launch(Dispatchers.IO) {
+            accountScope.launch(Dispatchers.IO) {
                 analysisDao.insert(
                     AnalysisHistoryEntity(
-                        userId = "local",
+                        userId = userId,
                         videoUri = videoUri,
                         analysisJson = gson.toJson(result),
                         metricsJson = gson.toJson(result.metrics),
@@ -376,18 +425,19 @@ class AppViewModel
                     ),
                 )
                 // Trim to max 50 records
-                val count = analysisDao.countByUser()
+                val count = analysisDao.countByUser(userId)
                 if (count > 50) {
                     // Keep newest 50 — delete oldest by collecting all and removing extras
-                    val all = analysisDao.getAll()
+                    val all = analysisDao.getAll(userId)
                     all.drop(50).forEach { analysisDao.delete(it) }
                 }
             }
         }
 
         fun clearHistory() {
-            viewModelScope.launch(Dispatchers.IO) {
-                analysisDao.deleteAll()
+            val userId = tokenManager.currentUserId ?: return
+            accountScope.launch(Dispatchers.IO) {
+                analysisDao.deleteAll(userId)
             }
         }
 
@@ -400,6 +450,7 @@ class AppViewModel
             injuryFlag: Boolean,
             language: String = "en",
         ) {
+            if (!isAuthenticated) return
             planState = PlanState.Loading
             val lastAnalysis = (analysisState as? AnalysisState.Success)?.result
             val formIssues =
@@ -434,11 +485,13 @@ class AppViewModel
                     trainingLevel = trainingLevel,
                     planDurationWeeks = planDurationWeeks,
                 )
-            viewModelScope.launch {
+            accountScope.launch {
                 try {
                     val plan = api.generatePlan(request)
+                    if (!isActive) return@launch
                     planState = PlanState.Success(plan)
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     planState = PlanState.Error(e.message ?: "Unknown error")
                 }
             }
@@ -451,21 +504,23 @@ class AppViewModel
         // ── Saved Plans (Room-backed) ─────────────────────────────────────────────
 
         private fun observeSavedPlans() {
-            viewModelScope.launch {
+            val userId = tokenManager.currentUserId ?: return
+            accountScope.launch {
                 planDao
-                    .observeAll()
+                    .observeAll(userId)
                     .catch { }
                     .collect { entities -> savedPlans = entities }
             }
         }
 
         fun saveCurrentPlan() {
+            val userId = tokenManager.currentUserId ?: return
             val state = planState
             if (state !is PlanState.Success) return
-            viewModelScope.launch(Dispatchers.IO) {
+            accountScope.launch(Dispatchers.IO) {
                 planDao.insert(
                     SavedPlanEntity(
-                        userId = "local",
+                        userId = userId,
                         planJson = gson.toJson(state.plan),
                         planType = planType,
                         createdAt = System.currentTimeMillis(),
@@ -475,12 +530,14 @@ class AppViewModel
         }
 
         fun deleteSavedPlan(entity: SavedPlanEntity) {
-            viewModelScope.launch(Dispatchers.IO) {
+            if (entity.userId != tokenManager.currentUserId) return
+            accountScope.launch(Dispatchers.IO) {
                 planDao.delete(entity)
             }
         }
 
         fun loadSavedPlan(entity: SavedPlanEntity) {
+            if (entity.userId != tokenManager.currentUserId) return
             runCatching {
                 val plan: TrainingPlanResponse = gson.fromJson(entity.planJson, TrainingPlanResponse::class.java)
                 planState = PlanState.Success(plan)
@@ -495,6 +552,7 @@ class AppViewModel
             workoutIndex: Int,
             updatedWorkout: PlannedWorkout,
         ) {
+            if (planEntity.userId != tokenManager.currentUserId) return
             runCatching {
                 val plan: TrainingPlanResponse = gson.fromJson(planEntity.planJson, TrainingPlanResponse::class.java)
 
@@ -528,7 +586,7 @@ class AppViewModel
                     }
 
                 val json = gson.toJson(updatedPlan)
-                viewModelScope.launch(Dispatchers.IO) {
+                accountScope.launch(Dispatchers.IO) {
                     planDao.insert(
                         planEntity.copy(planJson = json, createdAt = System.currentTimeMillis()),
                     )
@@ -543,6 +601,7 @@ class AppViewModel
             weekIndex: Int,
             workoutIndex: Int,
         ) {
+            if (planEntity.userId != tokenManager.currentUserId) return
             runCatching {
                 val plan: TrainingPlanResponse = gson.fromJson(planEntity.planJson, TrainingPlanResponse::class.java)
 
@@ -570,7 +629,7 @@ class AppViewModel
                     }
 
                 val json = gson.toJson(updatedPlan)
-                viewModelScope.launch(Dispatchers.IO) {
+                accountScope.launch(Dispatchers.IO) {
                     planDao.insert(
                         planEntity.copy(planJson = json, createdAt = System.currentTimeMillis()),
                     )
@@ -582,11 +641,12 @@ class AppViewModel
         // ── Profile (Room-backed) ─────────────────────────────────────────────────
 
         fun updateProfile(updated: TesterProfile) {
+            val userId = tokenManager.currentUserId ?: return
             applyProfile(updated)
-            viewModelScope.launch(Dispatchers.IO) {
+            accountScope.launch(Dispatchers.IO) {
                 profileDao.upsert(
                     RunnerProfileEntity(
-                        userId = "local",
+                        userId = userId,
                         profileJson = gson.toJson(updated),
                         updatedAt = System.currentTimeMillis(),
                     ),
@@ -604,9 +664,10 @@ class AppViewModel
         }
 
         private suspend fun loadProfile() {
+            val userId = tokenManager.currentUserId ?: return
             val entity =
                 withContext(Dispatchers.IO) {
-                    profileDao.getByUser()
+                    profileDao.getByUser(userId)
                 }
             entity?.let {
                 runCatching {
@@ -626,7 +687,11 @@ class AppViewModel
             viewModelScope.launch {
                 try {
                     val response = api.login(LoginRequest(email = email, password = password))
+                    accountJob.cancelAndJoin()
+                    tokenManager.currentUserId = response.user.id
                     tokenManager.accessToken = response.accessToken
+                    resetAccountState()
+                    startAccountSession()
                     isAuthenticated = true
                     loginState = LoginState.Success
                 } catch (e: Exception) {
@@ -652,7 +717,11 @@ class AppViewModel
                                 name = nickname?.trim()?.takeIf { it.isNotEmpty() },
                             ),
                         )
+                    accountJob.cancelAndJoin()
+                    tokenManager.currentUserId = response.user.id
                     tokenManager.accessToken = response.accessToken
+                    resetAccountState()
+                    startAccountSession()
                     isAuthenticated = true
                     loginState = LoginState.Success
                 } catch (e: Exception) {
@@ -663,9 +732,11 @@ class AppViewModel
 
         /** Clear token and return to login screen. */
         fun logout() {
+            accountJob.cancel()
             tokenManager.clear()
             isAuthenticated = false
             loginState = LoginState.Idle
+            resetAccountState()
         }
 
         /** Reset login state to idle (e.g. after navigating away from error). */

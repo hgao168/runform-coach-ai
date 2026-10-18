@@ -8,10 +8,12 @@ import com.runformcoach.runformcoachai.CompareResponse
 import com.runformcoach.runformcoachai.CompareResultState
 import com.runformcoach.runformcoachai.CompareViewModel
 import com.runformcoach.runformcoachai.RunFormApi
+import com.runformcoach.runformcoachai.auth.TokenManager
 import com.runformcoach.runformcoachai.data.AnalysisDao
 import com.runformcoach.runformcoachai.data.AnalysisHistoryEntity
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,12 +40,14 @@ class CompareViewModelTest {
 
     private val api: RunFormApi = mockk()
     private val analysisDao: AnalysisDao = mockk()
+    private val tokenManager: TokenManager = mockk()
 
     private lateinit var viewModel: CompareViewModel
 
     @BeforeEach
     fun setup() {
         Dispatchers.setMain(testDispatcher)
+        every { tokenManager.currentUserId } returns "test-account"
     }
 
     @AfterEach
@@ -70,9 +74,9 @@ class CompareViewModelTest {
     fun `athlete list starts as Loading`() =
         runTest {
             coEvery { api.fetchAthletes() } returns emptyList()
-            coEvery { analysisDao.getAll() } returns emptyList()
+            coEvery { analysisDao.getAll(any()) } returns emptyList()
 
-            viewModel = CompareViewModel(api, analysisDao)
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
             advanceUntilIdle()
 
             // After init completes, check the state
@@ -89,9 +93,9 @@ class CompareViewModelTest {
                     AthleteListItem("2", "Kenenisa Bekele", "Marathon", "ETH", "2:01:41", ""),
                 )
             coEvery { api.fetchAthletes() } returns mockAthletes
-            coEvery { analysisDao.getAll() } returns emptyList()
+            coEvery { analysisDao.getAll(any()) } returns emptyList()
 
-            viewModel = CompareViewModel(api, analysisDao)
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
             advanceUntilIdle()
 
             val state = viewModel.athleteListState.value
@@ -104,9 +108,9 @@ class CompareViewModelTest {
     fun `athlete list transitions to Error on API failure`() =
         runTest {
             coEvery { api.fetchAthletes() } throws RuntimeException("Server down")
-            coEvery { analysisDao.getAll() } returns emptyList()
+            coEvery { analysisDao.getAll(any()) } returns emptyList()
 
-            viewModel = CompareViewModel(api, analysisDao)
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
             advanceUntilIdle()
 
             val state = viewModel.athleteListState.value
@@ -121,9 +125,9 @@ class CompareViewModelTest {
                 listOf(
                     AthleteListItem("1", "Test", "5K", "USA", "", ""),
                 )
-            coEvery { analysisDao.getAll() } returns emptyList()
+            coEvery { analysisDao.getAll(any()) } returns emptyList()
 
-            viewModel = CompareViewModel(api, analysisDao)
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
             advanceUntilIdle()
 
             // First load succeeded
@@ -141,9 +145,9 @@ class CompareViewModelTest {
     fun `compare result starts as Idle`() =
         runTest {
             coEvery { api.fetchAthletes() } returns emptyList()
-            coEvery { analysisDao.getAll() } returns emptyList()
+            coEvery { analysisDao.getAll(any()) } returns emptyList()
 
-            viewModel = CompareViewModel(api, analysisDao)
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
             advanceUntilIdle()
 
             assertTrue(viewModel.compareResultState.value is CompareResultState.Idle)
@@ -153,7 +157,7 @@ class CompareViewModelTest {
     fun `compareWithAthlete transitions to Loading then Success`() =
         runTest {
             coEvery { api.fetchAthletes() } returns emptyList()
-            coEvery { analysisDao.getAll() } returns emptyList()
+            coEvery { analysisDao.getAll(any()) } returns emptyList()
 
             val mockCompareResponse =
                 CompareResponse(
@@ -174,7 +178,7 @@ class CompareViewModelTest {
                 )
             coEvery { api.compareWithAthlete(any<CompareRequest>()) } returns mockCompareResponse
 
-            viewModel = CompareViewModel(api, analysisDao)
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
             advanceUntilIdle()
 
             val athlete = AthleteListItem("1", "Test Athlete", "Marathon", "KEN", "", "")
@@ -197,10 +201,10 @@ class CompareViewModelTest {
     fun `compareWithAthlete transitions to Error on API failure`() =
         runTest {
             coEvery { api.fetchAthletes() } returns emptyList()
-            coEvery { analysisDao.getAll() } returns emptyList()
+            coEvery { analysisDao.getAll(any()) } returns emptyList()
             coEvery { api.compareWithAthlete(any<CompareRequest>()) } throws RuntimeException("Timeout")
 
-            viewModel = CompareViewModel(api, analysisDao)
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
             advanceUntilIdle()
 
             val athlete = AthleteListItem("1", "Test", "5K", "USA", "", "")
@@ -218,9 +222,9 @@ class CompareViewModelTest {
     fun `resetCompare returns to Idle`() =
         runTest {
             coEvery { api.fetchAthletes() } returns emptyList()
-            coEvery { analysisDao.getAll() } returns emptyList()
+            coEvery { analysisDao.getAll(any()) } returns emptyList()
 
-            viewModel = CompareViewModel(api, analysisDao)
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
             advanceUntilIdle()
 
             // Set a fake Success state
@@ -249,7 +253,7 @@ class CompareViewModelTest {
     fun `selectHistoryItem fills slot A then B`() =
         runTest {
             coEvery { api.fetchAthletes() } returns emptyList()
-            coEvery { analysisDao.getAll() } returns
+            coEvery { analysisDao.getAll(any()) } returns
                 listOf(
                     AnalysisHistoryEntity(
                         1,
@@ -271,7 +275,7 @@ class CompareViewModelTest {
                     ),
                 )
 
-            viewModel = CompareViewModel(api, analysisDao)
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
             advanceUntilIdle()
 
             val items = viewModel.historyItems.value
@@ -288,9 +292,9 @@ class CompareViewModelTest {
     fun `resetCustomCompare clears selections and result`() =
         runTest {
             coEvery { api.fetchAthletes() } returns emptyList()
-            coEvery { analysisDao.getAll() } returns emptyList()
+            coEvery { analysisDao.getAll(any()) } returns emptyList()
 
-            viewModel = CompareViewModel(api, analysisDao)
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
             advanceUntilIdle()
 
             viewModel.resetCustomCompare()
@@ -298,5 +302,59 @@ class CompareViewModelTest {
             assertTrue(viewModel.customCompareResultState.value is CompareResultState.Idle)
             assertNull(viewModel.selectedHistoryA.value)
             assertNull(viewModel.selectedHistoryB.value)
+        }
+
+    @Test
+    fun `account switch clears history selections and comparison before new load`() =
+        runTest {
+            var activeId: String? = "test-account"
+            every { tokenManager.currentUserId } answers { activeId }
+            coEvery { api.fetchAthletes() } returns emptyList()
+            val oldItem =
+                AnalysisHistoryEntity(
+                    1,
+                    "test-account",
+                    "private-uri",
+                    """{"summary":"private","confidence":0.8,"metrics":[],"issues":[],"video_quality_score":null}""",
+                    "[]",
+                    0.8,
+                    1000,
+                )
+            coEvery { analysisDao.getAll("test-account") } returns listOf(oldItem)
+            coEvery { analysisDao.getAll("second-account") } returns emptyList()
+
+            viewModel = CompareViewModel(api, analysisDao, tokenManager)
+            advanceUntilIdle()
+            val selected = viewModel.historyItems.value.single()
+            viewModel.selectHistoryItem(selected)
+            assertNotNull(viewModel.selectedHistoryA.value)
+            coEvery { api.compareWithAthlete(any<CompareRequest>()) } returns
+                CompareResponse(
+                    athlete = com.runformcoach.runformcoachai.AthleteProfile("1", "", "", "", "", "", ""),
+                    comparisons = emptyList(),
+                    topGaps = emptyList(),
+                    coachingNarrative = "Private comparison",
+                    overallSimilarityScore = 0.5,
+                )
+            viewModel.compareWithAthlete(
+                AthleteListItem("1", "Test", "5K", "USA", "", ""),
+                AnalysisResponse("private", 0.8, emptyList(), emptyList(), null),
+            )
+            advanceUntilIdle()
+            assertTrue(viewModel.compareResultState.value is CompareResultState.Success)
+
+            activeId = null
+            viewModel.bindAccount(null)
+            assertTrue(viewModel.historyItems.value.isEmpty())
+            assertNull(viewModel.selectedHistoryA.value)
+            assertTrue(viewModel.compareResultState.value is CompareResultState.Idle)
+
+            activeId = "second-account"
+            viewModel.bindAccount(activeId)
+            advanceUntilIdle()
+            assertTrue(viewModel.historyItems.value.isEmpty())
+            viewModel.selectHistoryItem(selected)
+            assertNull(viewModel.selectedHistoryA.value)
+            coVerify { analysisDao.getAll("second-account") }
         }
 }

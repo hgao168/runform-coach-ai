@@ -20,6 +20,7 @@ class TokenManager(
     companion object {
         private const val KEY_ACCESS_TOKEN = "access_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
+        private const val KEY_USER_ID = "user_id"
     }
 
     var accessToken: String?
@@ -30,15 +31,21 @@ class TokenManager(
         get() = prefs.getString(KEY_REFRESH_TOKEN, null)
         set(value) = prefs.edit().putString(KEY_REFRESH_TOKEN, value).apply()
 
+    /** Server-issued account ID; older token-only installs must sign in again. */
+    var currentUserId: String?
+        get() = prefs.getString(KEY_USER_ID, null)
+        set(value) = prefs.edit().putString(KEY_USER_ID, value).apply()
+
     fun clear() {
         prefs
             .edit()
             .remove(KEY_ACCESS_TOKEN)
             .remove(KEY_REFRESH_TOKEN)
+            .remove(KEY_USER_ID)
             .apply()
     }
 
-    val isAuthenticated: Boolean get() = !accessToken.isNullOrBlank()
+    val isAuthenticated: Boolean get() = !accessToken.isNullOrBlank() && !currentUserId.isNullOrBlank()
 }
 
 @Module

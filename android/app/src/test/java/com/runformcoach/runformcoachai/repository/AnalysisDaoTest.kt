@@ -83,12 +83,12 @@ class AnalysisDaoTest {
     @Test
     fun `observeAll emits empty list when no records`() =
         runTest {
-            coEvery { dao.observeAll() } returns flowOf(emptyList())
+            coEvery { dao.observeAll("local") } returns flowOf(emptyList())
 
-            val emitted = dao.observeAll().first()
+            val emitted = dao.observeAll("local").first()
 
             assertTrue(emitted.isEmpty())
-            coVerify { dao.observeAll() }
+            coVerify { dao.observeAll("local") }
         }
 
     @Test
@@ -97,9 +97,9 @@ class AnalysisDaoTest {
             val older = createEntity(id = 1, createdAt = 1000L)
             val newer = createEntity(id = 2, createdAt = 2000L)
 
-            coEvery { dao.observeAll() } returns flowOf(listOf(newer, older))
+            coEvery { dao.observeAll("local") } returns flowOf(listOf(newer, older))
 
-            val emitted = dao.observeAll().first()
+            val emitted = dao.observeAll("local").first()
 
             assertEquals(2, emitted.size)
             assertEquals(2L, emitted[0].id) // newer first
@@ -117,9 +117,9 @@ class AnalysisDaoTest {
                     createEntity(id = 2, videoUri = "uri2"),
                     createEntity(id = 3, videoUri = "uri3"),
                 )
-            coEvery { dao.getAll() } returns entities
+            coEvery { dao.getAll("local") } returns entities
 
-            val result = dao.getAll()
+            val result = dao.getAll("local")
 
             assertEquals(3, result.size)
             assertEquals("uri1", result[0].videoUri)
@@ -129,9 +129,9 @@ class AnalysisDaoTest {
     @Test
     fun `getAll returns empty on no records`() =
         runTest {
-            coEvery { dao.getAll() } returns emptyList()
+            coEvery { dao.getAll("local") } returns emptyList()
 
-            val result = dao.getAll()
+            val result = dao.getAll("local")
 
             assertTrue(result.isEmpty())
         }
@@ -142,9 +142,9 @@ class AnalysisDaoTest {
     fun `getById returns entity when found`() =
         runTest {
             val entity = createEntity(id = 99L, videoUri = "found")
-            coEvery { dao.getById(99L) } returns entity
+            coEvery { dao.getById(99L, "local") } returns entity
 
-            val result = dao.getById(99L)
+            val result = dao.getById(99L, "local")
 
             assertNotNull(result)
             assertEquals(99L, result!!.id)
@@ -154,9 +154,9 @@ class AnalysisDaoTest {
     @Test
     fun `getById returns null when not found`() =
         runTest {
-            coEvery { dao.getById(999L) } returns null
+            coEvery { dao.getById(999L, "local") } returns null
 
-            val result = dao.getById(999L)
+            val result = dao.getById(999L, "local")
 
             assertNull(result)
         }
@@ -179,11 +179,11 @@ class AnalysisDaoTest {
     @Test
     fun `deleteAll clears all records`() =
         runTest {
-            coEvery { dao.deleteAll() } just Runs
+            coEvery { dao.deleteAll("local") } just Runs
 
-            dao.deleteAll()
+            dao.deleteAll("local")
 
-            coVerify(exactly = 1) { dao.deleteAll() }
+            coVerify(exactly = 1) { dao.deleteAll("local") }
         }
 
     // ── countByUser ────────────────────────────────────────────────────────────
@@ -208,7 +208,7 @@ class AnalysisDaoTest {
 
             // Simulate two emissions
             var emissionCount = 0
-            coEvery { dao.observeAll() } answers {
+            coEvery { dao.observeAll("local") } answers {
                 emissionCount++
                 if (emissionCount == 1) {
                     flowOf(initial)
@@ -221,7 +221,7 @@ class AnalysisDaoTest {
             val collected = mutableListOf<List<AnalysisHistoryEntity>>()
             val job =
                 launch {
-                    dao.observeAll().toList(collected)
+                    dao.observeAll("local").toList(collected)
                 }
             advanceUntilIdle()
             job.cancel()

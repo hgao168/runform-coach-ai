@@ -22,6 +22,9 @@ def _setup_test_db():
     """Create SQLite file-based database with all tables for testing."""
     global _test_engine, _test_session_factory
 
+    # SQLite keeps file handles open on Windows until the prior engine is disposed.
+    if _test_engine is not None:
+        _test_engine.dispose()
     # Remove stale test DB for a clean slate
     import os as _os
     try:
@@ -73,6 +76,21 @@ def test_user_id(_db_setup) -> int:
 
 
 from app.main import app
+from app import main as main_mod
+
+
+@pytest.fixture(autouse=True)
+def test_auth_signing_secret(monkeypatch):
+    """Issue real signed tokens in tests without a checked-in deployment secret."""
+    monkeypatch.setattr(main_mod, "AUTH_TOKEN_SECRET", "test-only-signing-secret-with-at-least-32-bytes")
+
+
+@pytest.fixture
+def auth_headers():
+    def for_user(user_id: str) -> dict[str, str]:
+        return {"Authorization": f"Bearer {main_mod._make_access_token(user_id)}"}
+
+    return for_user
 
 
 @pytest.fixture

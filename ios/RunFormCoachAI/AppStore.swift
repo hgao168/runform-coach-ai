@@ -56,6 +56,10 @@ final class AppStore: ObservableObject {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
+    private func accountKey(_ base: String) -> String {
+        "\(base).account.\(appUserID)"
+    }
+
     init() {
         encoder.dateEncodingStrategy = .iso8601
         decoder.dateDecodingStrategy = .iso8601
@@ -67,24 +71,38 @@ final class AppStore: ObservableObject {
             appUserID = newAppUserID
             UserDefaults.standard.set(newAppUserID, forKey: appUserIDKey)
         }
+        profile = TesterProfile()
 
-        if let data = UserDefaults.standard.data(forKey: profileKey),
+        let storedToken = UserDefaults.standard.string(forKey: accessTokenKey)
+        let storedUser = UserDefaults.standard.data(forKey: currentUserKey)
+            .flatMap { try? decoder.decode(UserResponse.self, from: $0) }
+        if let storedToken, storedToken.hasPrefix("rf1."),
+           let storedUser, storedUser.id == appUserID {
+            accessToken = storedToken
+            currentUser = storedUser
+        } else {
+            // Old deterministic tokens and global data keys cannot establish
+            // ownership. Keep old records untouched but do not attribute them
+            // to a new guest or account.
+            accessToken = nil
+            currentUser = nil
+            if storedToken != nil || storedUser != nil {
+                appUserID = UUID().uuidString
+                UserDefaults.standard.set(appUserID, forKey: appUserIDKey)
+                UserDefaults.standard.removeObject(forKey: accessTokenKey)
+                UserDefaults.standard.removeObject(forKey: currentUserKey)
+            }
+        }
+
+        if let data = UserDefaults.standard.data(forKey: accountKey(profileKey)),
            let savedProfile = try? decoder.decode(TesterProfile.self, from: data) {
             profile = savedProfile
-        } else {
-            profile = TesterProfile()
+        }
+        if let user = currentUser {
+            alignProfileWithAuthenticatedUser(user)
         }
 
-        accessToken = UserDefaults.standard.string(forKey: accessTokenKey)
-        if let data = UserDefaults.standard.data(forKey: currentUserKey),
-           let savedUser = try? decoder.decode(UserResponse.self, from: data) {
-            currentUser = savedUser
-            alignProfileWithAuthenticatedUser(savedUser)
-        } else {
-            currentUser = nil
-        }
-
-        if let data = UserDefaults.standard.data(forKey: stravaStatusKey),
+        if let data = UserDefaults.standard.data(forKey: accountKey(stravaStatusKey)),
            let savedStatus = try? decoder.decode(StravaStatusResponse.self, from: data) {
             stravaStatus = savedStatus
         } else {
@@ -291,7 +309,7 @@ final class AppStore: ObservableObject {
 
     private func saveProfile() {
         guard let data = try? encoder.encode(profile) else { return }
-        UserDefaults.standard.set(data, forKey: profileKey)
+        UserDefaults.standard.set(data, forKey: accountKey(profileKey))
     }
 
     func updateStravaStatus(_ status: StravaStatusResponse?) {
@@ -300,9 +318,26 @@ final class AppStore: ObservableObject {
     }
 
     func signIn(_ response: AuthResponse) {
+        let guestDraft = currentUser == nil ? profile : nil
         accessToken = response.accessToken
         currentUser = response.user
         appUserID = response.user.id
+        if let data = UserDefaults.standard.data(forKey: accountKey(profileKey)),
+           let storedProfile = try? decoder.decode(TesterProfile.self, from: data) {
+            profile = storedProfile
+        } else {
+            profile = guestDraft ?? TesterProfile()
+        }
+        loadHistory()
+        loadSavedPlans()
+        loadNextWeekPlan()
+        loadManualNextWeekPlan()
+        if let data = UserDefaults.standard.data(forKey: accountKey(stravaStatusKey)),
+           let storedStatus = try? decoder.decode(StravaStatusResponse.self, from: data) {
+            stravaStatus = storedStatus
+        } else {
+            stravaStatus = nil
+        }
 
         // Keep local profile aligned with the authenticated backend user.
         alignProfileWithAuthenticatedUser(response.user)
@@ -319,6 +354,13 @@ final class AppStore: ObservableObject {
         UserDefaults.standard.set(response.user.id, forKey: appUserIDKey)
         if let userData = try? encoder.encode(response.user) {
             UserDefaults.standard.set(userData, forKey: currentUserKey)
+        }
+        saveProfile()
+        let profileForSync = profile
+        let signedInID = response.user.id
+        Task {
+            guard currentUser?.id == signedInID else { return }
+            _ = try? await APIClient.shared.saveProfile(iosUserID: signedInID, profile: profileForSync)
         }
     }
 
@@ -338,24 +380,31 @@ final class AppStore: ObservableObject {
         stravaStatus = nil
         let newAppUserID = UUID().uuidString
         appUserID = newAppUserID
+        profile = TesterProfile()
+        history = []
+        savedPlans = []
+        nextWeekPlan = nil
+        manualNextWeekPlan = nil
+        challenges = []
+        selectedChallenge = nil
+        leaderboard = []
 
         UserDefaults.standard.removeObject(forKey: accessTokenKey)
         UserDefaults.standard.removeObject(forKey: currentUserKey)
-        UserDefaults.standard.removeObject(forKey: stravaStatusKey)
         UserDefaults.standard.set(newAppUserID, forKey: appUserIDKey)
     }
 
     private func saveStravaStatus() {
         guard let stravaStatus,
               let data = try? encoder.encode(stravaStatus) else {
-            UserDefaults.standard.removeObject(forKey: stravaStatusKey)
+            UserDefaults.standard.removeObject(forKey: accountKey(stravaStatusKey))
             return
         }
-        UserDefaults.standard.set(data, forKey: stravaStatusKey)
+        UserDefaults.standard.set(data, forKey: accountKey(stravaStatusKey))
     }
 
     private func loadHistory() {
-        guard let data = UserDefaults.standard.data(forKey: historyKey),
+        guard let data = UserDefaults.standard.data(forKey: accountKey(historyKey)),
               let savedHistory = try? decoder.decode([AnalysisHistoryItem].self, from: data) else {
             history = []
             return
@@ -365,11 +414,11 @@ final class AppStore: ObservableObject {
 
     private func saveHistory() {
         guard let data = try? encoder.encode(history) else { return }
-        UserDefaults.standard.set(data, forKey: historyKey)
+        UserDefaults.standard.set(data, forKey: accountKey(historyKey))
     }
 
     private func loadSavedPlans() {
-        guard let data = UserDefaults.standard.data(forKey: savedPlansKey),
+        guard let data = UserDefaults.standard.data(forKey: accountKey(savedPlansKey)),
               let plans = try? decoder.decode([SavedPlan].self, from: data) else {
             savedPlans = []
             return
@@ -379,11 +428,11 @@ final class AppStore: ObservableObject {
 
     private func saveSavedPlans() {
         guard let data = try? encoder.encode(savedPlans) else { return }
-        UserDefaults.standard.set(data, forKey: savedPlansKey)
+        UserDefaults.standard.set(data, forKey: accountKey(savedPlansKey))
     }
 
     private func loadNextWeekPlan() {
-        guard let data = UserDefaults.standard.data(forKey: nextWeekPlanKey),
+        guard let data = UserDefaults.standard.data(forKey: accountKey(nextWeekPlanKey)),
               let item = try? decoder.decode(SavedPlan.self, from: data) else {
             nextWeekPlan = nil
             return
@@ -394,11 +443,11 @@ final class AppStore: ObservableObject {
     private func saveNextWeekPlan() {
         guard let item = nextWeekPlan,
               let data = try? encoder.encode(item) else { return }
-        UserDefaults.standard.set(data, forKey: nextWeekPlanKey)
+        UserDefaults.standard.set(data, forKey: accountKey(nextWeekPlanKey))
     }
 
     private func loadManualNextWeekPlan() {
-        guard let data = UserDefaults.standard.data(forKey: manualNextWeekPlanKey),
+        guard let data = UserDefaults.standard.data(forKey: accountKey(manualNextWeekPlanKey)),
               let item = try? decoder.decode(ManualNextWeekPlan.self, from: data) else {
             manualNextWeekPlan = nil
             return
@@ -409,6 +458,6 @@ final class AppStore: ObservableObject {
     private func saveManualNextWeekPlanToStorage() {
         guard let item = manualNextWeekPlan,
               let data = try? encoder.encode(item) else { return }
-        UserDefaults.standard.set(data, forKey: manualNextWeekPlanKey)
+        UserDefaults.standard.set(data, forKey: accountKey(manualNextWeekPlanKey))
     }
 }

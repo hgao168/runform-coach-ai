@@ -19,6 +19,8 @@ import androidx.room.PrimaryKey
 data class FeedbackEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
+    @ColumnInfo(name = "user_id")
+    val userId: String = "local",
     @ColumnInfo(name = "analysis_id")
     val analysisId: String,
     val rating: Int,

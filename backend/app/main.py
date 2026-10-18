@@ -3,6 +3,7 @@ import smtplib
 import os
 import json
 import base64
+import binascii
 import random
 import string
 import hmac
@@ -18,7 +19,7 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
@@ -113,6 +114,10 @@ from .strava_oauth import (
 ENVIRONMENT = os.getenv("ENVIRONMENT", "production")
 API_KEY = os.getenv("API_KEY", "")
 LOGGER = logging.getLogger(__name__)
+MAX_ANALYZE_VIDEO_BYTES = max(1, int(os.getenv("MAX_ANALYZE_VIDEO_BYTES", str(100 * 1024 * 1024))))
+AUTH_TOKEN_SECRET = os.getenv("AUTH_TOKEN_SECRET", "").strip()
+AUTH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60
+CHALLENGE_NOTIFY_SECRET = os.getenv("CHALLENGE_NOTIFY_SECRET", "").strip()
 
 _PROFILE_FIELDS = [
     "first_name", "last_name", "nickname", "level", "weekly_mileage_km",
@@ -227,6 +232,66 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+class AnalyzeBodyLimitMiddleware:
+    """Bound multipart bytes before Starlette spools an upload to temporary disk."""
+
+    def __init__(self, inner_app):
+        self.inner_app = inner_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("path") != "/analyze":
+            await self.inner_app(scope, receive, send)
+            return
+
+        # Multipart field names/boundaries need a small allowance beyond the
+        # video cap. The endpoint independently enforces the exact video cap.
+        request_cap = MAX_ANALYZE_VIDEO_BYTES + 64 * 1024
+        headers = dict(scope.get("headers", []))
+        try:
+            declared_size = int(headers.get(b"content-length", b"0"))
+        except ValueError:
+            declared_size = 0
+        if declared_size > request_cap:
+            await JSONResponse({"detail": "Video exceeds the upload size limit."}, status_code=413)(scope, receive, send)
+            return
+
+        consumed = 0
+        over_limit = False
+
+        async def limited_receive():
+            nonlocal consumed, over_limit
+            if over_limit:
+                return {"type": "http.disconnect"}
+            message = await receive()
+            if message["type"] == "http.request":
+                consumed += len(message.get("body", b""))
+                if consumed > request_cap:
+                    # Do not forward the over-limit chunk to Starlette's
+                    # multipart parser; it would otherwise spool it to disk.
+                    over_limit = True
+                    return {"type": "http.disconnect"}
+            return message
+
+        async def tracked_send(message):
+            # FastAPI translates a body-parser disconnect to HTTP 400. Discard
+            # that inner response and emit our accurate 413 after it unwinds.
+            if not over_limit:
+                await send(message)
+
+        try:
+            await self.inner_app(scope, limited_receive, tracked_send)
+        except Exception:
+            if not over_limit:
+                raise
+        if over_limit:
+            await JSONResponse({"detail": "Video exceeds the upload size limit."}, status_code=413)(
+                scope, receive, send
+            )
+
+
+app.add_middleware(AnalyzeBodyLimitMiddleware)
+
 # ── Rate limiter wiring ───────────────────────────────────────────────────
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
@@ -235,32 +300,52 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 @app.get("/health")
 def health() -> dict:
     db_status = check_database()
-    overall_status = "ok" if db_status.get("status") in {"ok", "not_configured"} else "degraded"
+    auth_ready = len(AUTH_TOKEN_SECRET) >= 32
+    overall_status = "ok" if db_status.get("status") in {"ok", "not_configured"} and auth_ready else "degraded"
     return {
         "status": overall_status,
         "service": "runform-coach-ai",
         "version": "0.5.0",
         "environment": ENVIRONMENT,
         "db": db_status,
+        "auth": "ok" if auth_ready else "not_configured",
     }
 
 
+def require_principal(authorization: str | None = Header(None, alias="Authorization")) -> str:
+    """Resolve the signed token before user-owned route bodies execute."""
+    ios_user_id = _verify_access_token(authorization)
+    with get_db_session() as session:
+        if session.scalar(select(User.id).where(User.ios_user_id == ios_user_id)) is None:
+            raise HTTPException(status_code=401, detail="Account no longer exists.")
+    return ios_user_id
+
+
 @app.put("/profile", response_model=ProfileSaveResponse)
-def save_profile(payload: ProfileSaveRequest, _api_key: str = Depends(verify_api_key)) -> ProfileSaveResponse:
+def save_profile(
+    payload: ProfileSaveRequest,
+    _api_key: str = Depends(verify_api_key),
+    principal_id: str = Depends(require_principal),
+) -> ProfileSaveResponse:
     """Save or update user profile data."""
+    _assert_owner(payload.ios_user_id, principal_id)
     try:
         with get_db_session() as session:
-            user = session.scalar(select(User).where(User.ios_user_id == payload.ios_user_id))
-            if user is None:
-                user = User(ios_user_id=payload.ios_user_id)
-                session.add(user)
-                session.flush()
+            user = _resolve_user(session, principal_id)
+            if payload.email is not None and (
+                user.email is None or _normalized_email(payload.email) != _normalized_email(user.email)
+            ):
+                raise HTTPException(status_code=403, detail="Email changes require account verification.")
             for field in _PROFILE_FIELDS:
+                if field == "email":
+                    continue
                 value = getattr(payload, field, None)
                 if value is not None:
                     setattr(user, field, value)
             session.commit()
         return ProfileSaveResponse(saved=True, ios_user_id=payload.ios_user_id)
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to save profile: {exc}") from exc
 
@@ -304,8 +389,72 @@ def _verify_password(password: str, stored_hash: str) -> bool:
     except (ValueError, AttributeError):
         return False
 
+def _auth_signing_key() -> bytes:
+    if len(AUTH_TOKEN_SECRET) < 32:
+        raise HTTPException(status_code=503, detail="Authentication is not configured.")
+    return AUTH_TOKEN_SECRET.encode("utf-8")
+
+
 def _make_access_token(ios_user_id: str) -> str:
-    return f"movenova_{ios_user_id}"
+    """Issue a time-limited, server-signed bearer token for a verified login."""
+    now = int(datetime.now(timezone.utc).timestamp())
+    payload = {"sub": ios_user_id, "iat": now, "exp": now + AUTH_TOKEN_TTL_SECONDS}
+    encoded = base64.urlsafe_b64encode(
+        json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    ).rstrip(b"=").decode("ascii")
+    message = f"rf1.{encoded}"
+    signature = hmac.new(_auth_signing_key(), message.encode("ascii"), hashlib.sha256).digest()
+    return f"{message}.{base64.urlsafe_b64encode(signature).rstrip(b'=').decode('ascii')}"
+
+
+def _verify_access_token(authorization: str | None) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Bearer token required.")
+    token = authorization[len("Bearer "):]
+    try:
+        if len(token) > 4096 or not all(ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_."
+                                            for ch in token):
+            raise ValueError("Invalid token characters or length")
+        version, encoded, signature = token.split(".")
+        if version != "rf1" or not encoded or not signature:
+            raise ValueError("Unsupported token")
+        message = f"{version}.{encoded}"
+        expected = hmac.new(_auth_signing_key(), message.encode("ascii"), hashlib.sha256).digest()
+        supplied = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))
+        if not hmac.compare_digest(expected, supplied):
+            raise ValueError("Invalid signature")
+        payload = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+        now = int(datetime.now(timezone.utc).timestamp())
+        if not isinstance(payload, dict) or not isinstance(payload.get("sub"), str):
+            raise ValueError("Invalid subject")
+        if not payload["sub"] or not isinstance(payload.get("exp"), int) or payload["exp"] <= now:
+            raise ValueError("Expired token")
+        if not isinstance(payload.get("iat"), int) or payload["iat"] > now + 60:
+            raise ValueError("Invalid issue time")
+        return payload["sub"]
+    except HTTPException:
+        raise
+    except (ValueError, TypeError, UnicodeError, json.JSONDecodeError, binascii.Error) as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token.") from exc
+
+
+def _assert_owner(requested_id: str, principal_id: str) -> None:
+    if not hmac.compare_digest(requested_id, principal_id):
+        raise HTTPException(status_code=403, detail="Account ownership mismatch.")
+
+
+def _assert_owner_numeric(requested_id: int, principal_id: str) -> None:
+    with get_db_session() as session:
+        user = _resolve_user(session, principal_id)
+        if user.id != requested_id:
+            raise HTTPException(status_code=403, detail="Account ownership mismatch.")
+
+
+def require_notify_service(x_service_key: str | None = Header(None, alias="X-Service-Key")) -> None:
+    if len(CHALLENGE_NOTIFY_SECRET) < 32:
+        raise HTTPException(status_code=503, detail="Notification service is not configured.")
+    if not x_service_key or not hmac.compare_digest(x_service_key, CHALLENGE_NOTIFY_SECRET):
+        raise HTTPException(status_code=403, detail="Notification service credential required.")
 
 def _user_to_response(user: User) -> UserResponse:
     return UserResponse(
@@ -924,19 +1073,8 @@ def verify_email(token: str = Query(..., min_length=24)) -> HTMLResponse:
 
 
 @app.get("/api/v1/auth/me", response_model=UserResponse)
-def auth_me(access_token: str = Header(..., alias="Authorization")) -> UserResponse:
-    """Return the current user profile from Bearer token (movenova_<ios_user_id>)."""
-    prefix = "Bearer "
-    token = access_token
-    if token.startswith(prefix):
-        token = token[len(prefix):]
-    if not token.startswith("movenova_"):
-        raise HTTPException(status_code=401, detail="Invalid access token format.")
-
-    ios_user_id = token[len("movenova_"):]
-    if not ios_user_id:
-        raise HTTPException(status_code=401, detail="Empty user ID in token.")
-
+def auth_me(ios_user_id: str = Depends(require_principal)) -> UserResponse:
+    """Return the current user profile from a verified bearer principal."""
     try:
         with get_db_session() as session:
             user = session.scalar(select(User).where(User.ios_user_id == ios_user_id))
@@ -1003,7 +1141,16 @@ async def analyze(
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Invalid profile_context JSON: {exc}") from exc
 
-    video_bytes = await video.read()
+    # The multipart parser may spool to disk; keep the subsequent in-memory
+    # copy bounded before handing untrusted bytes to the video analyzer.
+    video_chunks = []
+    video_size = 0
+    while chunk := await video.read(min(1024 * 1024, MAX_ANALYZE_VIDEO_BYTES - video_size + 1)):
+        video_size += len(chunk)
+        if video_size > MAX_ANALYZE_VIDEO_BYTES:
+            raise HTTPException(status_code=413, detail="Video exceeds the upload size limit.")
+        video_chunks.append(chunk)
+    video_bytes = b"".join(video_chunks)
     try:
         return analyze_running_video(
             video_bytes,
@@ -1047,13 +1194,14 @@ async def compare(request: Request, payload: CompareRequest, _api_key: str = Dep
 
 
 @app.post("/api/v1/feedback", response_model=FeedbackSubmitResponse)
-def submit_feedback(payload: FeedbackSubmitRequest, _api_key: str = Depends(verify_api_key)) -> FeedbackSubmitResponse:
+def submit_feedback(payload: FeedbackSubmitRequest, _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> FeedbackSubmitResponse:
     """Accept tester feedback on an analysis result for coaching-quality improvement.
 
     Receives a rating (Accurate / Partly accurate / Not accurate / Confusing)
     and optional comment from the iOS FeedbackView. Stores it for future
     model tuning and coaching quality analysis.
     """
+    _assert_owner(payload.ios_user_id, principal_id)
     valid_ratings = {"Accurate", "Partly accurate", "Not accurate", "Confusing"}
     if payload.rating not in valid_ratings:
         raise HTTPException(
@@ -1100,8 +1248,9 @@ def _session_to_response(session_row: RunSession, ios_user_id: str | None = None
 
 
 @app.post("/api/v1/sessions", response_model=RunSessionResponse, status_code=201)
-def create_session(payload: RunSessionCreate, _api_key: str = Depends(verify_api_key)) -> RunSessionResponse:
+def create_session(payload: RunSessionCreate, _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> RunSessionResponse:
     """Create a new run session with metrics snapshot."""
+    _assert_owner(payload.ios_user_id, principal_id)
     from datetime import datetime as _dt
     from datetime import timezone as _tz
 
@@ -1139,8 +1288,10 @@ def list_sessions(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     _api_key: str = Depends(verify_api_key),
+    principal_id: str = Depends(require_principal),
 ) -> list[RunSessionResponse]:
     """List run sessions for a user, paginated, newest first."""
+    _assert_owner(ios_user_id, principal_id)
     try:
         with get_db_session() as session:
             user = _resolve_user(session, ios_user_id)
@@ -1164,10 +1315,11 @@ def list_sessions_compat(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     _api_key: str = Depends(verify_api_key),
+    principal_id: str = Depends(require_principal),
 ) -> list[RunSessionResponse]:
     """向后兼容路由别名，转发到 GET /api/v1/sessions。"""
     return list_sessions(
-        ios_user_id=ios_user_id, limit=limit, offset=offset, _api_key=_api_key
+        ios_user_id=ios_user_id, limit=limit, offset=offset, _api_key=_api_key, principal_id=principal_id
     )
 
 
@@ -1177,8 +1329,10 @@ def session_trends(
     metrics: str = Query("cadence,oscillation,gct"),
     limit: int = Query(20, ge=1, le=100),
     _api_key: str = Depends(verify_api_key),
+    principal_id: str = Depends(require_principal),
 ) -> SessionTrendsResponse:
     """Return trend arrays for key metrics across the most recent sessions."""
+    _assert_owner(ios_user_id, principal_id)
     try:
         with get_db_session() as session:
             user = _resolve_user(session, ios_user_id)
@@ -1216,8 +1370,9 @@ def session_trends(
 
 
 @app.post("/api/v1/sessions/compare", response_model=SessionCompareResponse)
-def compare_sessions(payload: SessionCompareRequest, _api_key: str = Depends(verify_api_key)) -> SessionCompareResponse:
+def compare_sessions(payload: SessionCompareRequest, _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> SessionCompareResponse:
     """Compare two run sessions side-by-side."""
+    _assert_owner(payload.ios_user_id, principal_id)
     try:
         with get_db_session() as session:
             user = _resolve_user(session, payload.ios_user_id)
@@ -1289,8 +1444,9 @@ def compare_sessions(payload: SessionCompareRequest, _api_key: str = Depends(ver
 
 
 @app.get("/api/v1/sessions/{session_id}", response_model=RunSessionResponse)
-def get_session(session_id: int, ios_user_id: str = Query(..., min_length=3), _api_key: str = Depends(verify_api_key)) -> RunSessionResponse:
+def get_session(session_id: int, ios_user_id: str = Query(..., min_length=3), _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> RunSessionResponse:
     """Get a single run session by ID with full metrics."""
+    _assert_owner(ios_user_id, principal_id)
     try:
         with get_db_session() as session:
             user = _resolve_user(session, ios_user_id)
@@ -1310,8 +1466,9 @@ def get_session(session_id: int, ios_user_id: str = Query(..., min_length=3), _a
 
 
 @app.delete("/api/v1/sessions/{session_id}", status_code=204)
-def delete_session(session_id: int, ios_user_id: str = Query(..., min_length=3), _api_key: str = Depends(verify_api_key)):
+def delete_session(session_id: int, ios_user_id: str = Query(..., min_length=3), _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)):
     """Delete a run session."""
+    _assert_owner(ios_user_id, principal_id)
     try:
         with get_db_session() as session:
             user = _resolve_user(session, ios_user_id)
@@ -1334,13 +1491,14 @@ def delete_session(session_id: int, ios_user_id: str = Query(..., min_length=3),
 # ── Weekly Insight ────────────────────────────────────────────────────────
 
 @app.get("/api/v1/weekly-insight", response_model=WeeklyInsightResponse)
-def weekly_insight(ios_user_id: str = Query(..., min_length=3), _api_key: str = Depends(verify_api_key)) -> WeeklyInsightResponse:
+def weekly_insight(ios_user_id: str = Query(..., min_length=3), _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> WeeklyInsightResponse:
     """Return this-week vs last-week comparison, AI coach advice, and badges.
 
     Compatible with iOS RF-911 and Android RF-912 WeeklyInsight screens.
     Aggregates session metrics over the current and previous calendar week
     (Monday–Sunday) and derives trends plus a coaching narrative.
     """
+    _assert_owner(ios_user_id, principal_id)
     from datetime import datetime, timedelta, timezone as _tz
 
     try:
@@ -1501,8 +1659,10 @@ def weekly_insight(ios_user_id: str = Query(..., min_length=3), _api_key: str = 
 def strava_connect(
     ios_user_id: str = Query(..., min_length=3),
     app_callback_url: str | None = Query(None, max_length=512),
+    principal_id: str = Depends(require_principal),
 ) -> StravaConnectResponse:
     """Build a Strava OAuth authorize URL for a specific iOS user identifier."""
+    _assert_owner(ios_user_id, principal_id)
     payload = build_authorize_url(ios_user_id=ios_user_id, app_callback_url=app_callback_url)
     return StravaConnectResponse(**payload)
 
@@ -1561,13 +1721,12 @@ async def strava_callback(code: str | None = None, state: str | None = None, err
 
 @app.get("/integrations/strava/status", response_model=StravaStatusResponse)
 @_strava_endpoint("Failed to get Strava status")
-async def strava_status(ios_user_id: str = Query(..., min_length=3)) -> StravaStatusResponse:
-    """Return Strava connection status for a given iOS user identifier.
-
-    Falls back to production backend when the local database does not have
-    a Strava connection — fixes the staging / production split-brain issue
-    where the callback lands on production but the status check hits staging.
-    """
+async def strava_status(
+    ios_user_id: str = Query(..., min_length=3),
+    principal_id: str = Depends(require_principal),
+) -> StravaStatusResponse:
+    """Return only this environment's Strava status for the verified account."""
+    _assert_owner(ios_user_id, principal_id)
     with get_db_session() as session:
         conn = get_strava_connection(session, ios_user_id=ios_user_id)
         if conn is not None:
@@ -1579,28 +1738,14 @@ async def strava_status(ios_user_id: str = Query(..., min_length=3)) -> StravaSt
                 last_refresh_at=conn.last_refresh_at.isoformat() if conn.last_refresh_at else None,
             )
 
-    # Fallback: ask production — the OAuth callback may have landed there.
-    prod_base = os.getenv("STRAVA_PRODUCTION_BACKEND_URL",
-                          "https://runform-coach-ai-production.up.railway.app")
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.get(
-                f"{prod_base}/integrations/strava/status",
-                params={"ios_user_id": ios_user_id},
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                return StravaStatusResponse(**data)
-    except Exception:
-        pass
-
     return StravaStatusResponse(connected=False)
 
 
 @app.post("/integrations/strava/sync", response_model=StravaSyncResponse)
 @_strava_endpoint("Failed to sync Strava")
-async def strava_sync(payload: StravaSyncRequest) -> StravaSyncResponse:
+async def strava_sync(payload: StravaSyncRequest, principal_id: str = Depends(require_principal)) -> StravaSyncResponse:
     """Import recent Strava runs and refresh weekly aggregates for plan generation."""
+    _assert_owner(payload.ios_user_id, principal_id)
     with get_db_session() as session:
         result = await sync_strava_runs_for_user(session, ios_user_id=payload.ios_user_id)
         session.commit()
@@ -1623,8 +1768,10 @@ async def strava_sync(payload: StravaSyncRequest) -> StravaSyncResponse:
 def strava_summary(
     ios_user_id: str = Query(..., min_length=3),
     weeks: int = Query(4, ge=1, le=12),
+    principal_id: str = Depends(require_principal),
 ) -> StravaSummaryResponse:
     """Return the Strava training summary used by the plan page."""
+    _assert_owner(ios_user_id, principal_id)
     with get_db_session() as session:
         result = build_strava_summary(session, ios_user_id=ios_user_id, weeks=weeks)
 
@@ -1647,8 +1794,9 @@ def strava_summary(
 
 @app.post("/integrations/strava/disconnect", response_model=StravaDisconnectResponse)
 @_strava_endpoint("Failed to disconnect Strava")
-async def strava_disconnect(payload: StravaDisconnectRequest) -> StravaDisconnectResponse:
+async def strava_disconnect(payload: StravaDisconnectRequest, principal_id: str = Depends(require_principal)) -> StravaDisconnectResponse:
     """Disconnect Strava, revoke access when possible, and delete imported Strava data."""
+    _assert_owner(payload.ios_user_id, principal_id)
     with get_db_session() as session:
         conn: OAuthConnection | None = get_strava_connection(session, ios_user_id=payload.ios_user_id)
         user = session.scalar(select(User).where(User.ios_user_id == payload.ios_user_id))
@@ -1705,12 +1853,15 @@ def _generate_invite_code() -> str:
 
 
 @app.post("/api/v1/invite/generate", response_model=InviteCodeGenerateResponse)
-def generate_invite(payload: InviteCodeGenerateRequest, _api_key: str = Depends(verify_api_key)) -> InviteCodeGenerateResponse:
+def generate_invite(payload: InviteCodeGenerateRequest, _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> InviteCodeGenerateResponse:
     """Generate a unique 8-character invite code. Each user can create up to 5 codes."""
     # Accept either user_id (WeChat) or ios_user_id (iOS) — resolve to a single id
     resolved_id = payload.user_id or payload.ios_user_id
     if not resolved_id:
         raise HTTPException(status_code=400, detail="Either user_id or ios_user_id is required.")
+    for supplied_id in (payload.user_id, payload.ios_user_id):
+        if supplied_id:
+            _assert_owner(supplied_id, principal_id)
     try:
         with get_db_session() as session:
             user = _resolve_user(session, resolved_id)
@@ -1776,8 +1927,9 @@ def verify_invite(code: str) -> dict:
 
 
 @app.post("/api/v1/invite/redeem", response_model=InviteRedeemResponse)
-def redeem_invite(payload: InviteRedeemRequest, _api_key: str = Depends(verify_api_key)) -> InviteRedeemResponse:
+def redeem_invite(payload: InviteRedeemRequest, _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> InviteRedeemResponse:
     """Redeem an invite code. Both creator and redeemer get reward markers."""
+    _assert_owner(payload.user_id, principal_id)
 
     try:
         with get_db_session() as session:
@@ -1819,11 +1971,12 @@ def redeem_invite(payload: InviteRedeemRequest, _api_key: str = Depends(verify_a
 
 
 @app.get("/api/v1/invite/status", response_model=InviteStatusResponse)
-def invite_status(user_id: str = Query(..., min_length=3, description="iOS user identifier"), _api_key: str = Depends(verify_api_key)) -> InviteStatusResponse:
+def invite_status(user_id: str = Query(..., min_length=3, description="iOS user identifier"), _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> InviteStatusResponse:
     """Return the user's active invite codes and the list of users who redeemed them.
 
     Called by WeChat invite.js onLoad to populate the invite sharing screen.
     """
+    _assert_owner(user_id, principal_id)
     try:
         with get_db_session() as session:
             user = _resolve_user(session, user_id)
@@ -1887,8 +2040,11 @@ _CHALLENGES = {
 @app.get("/api/v1/challenges", response_model=list[ChallengeInfo])
 def list_challenges(
     ios_user_id: str | None = Query(None, min_length=3),
+    authorization: str | None = Header(None, alias="Authorization"),
 ) -> list[ChallengeInfo]:
     """Return all challenges. Optionally include personal participation state when ios_user_id is provided."""
+    if ios_user_id:
+        _assert_owner(ios_user_id, require_principal(authorization))
     try:
         with get_db_session() as session:
             # N3: Optionally resolve the requesting user
@@ -1952,8 +2108,9 @@ def list_challenges(
 
 
 @app.post("/api/v1/challenges/{challenge_id}/join", response_model=ChallengeJoinResponse)
-def join_challenge(challenge_id: str, payload: ChallengeJoinRequest, _api_key: str = Depends(verify_api_key)) -> ChallengeJoinResponse:
+def join_challenge(challenge_id: str, payload: ChallengeJoinRequest, _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> ChallengeJoinResponse:
     """Join a challenge. Captures baseline metrics from the user's recent run sessions."""
+    _assert_owner(payload.ios_user_id, principal_id)
     if challenge_id not in _CHALLENGES:
         raise HTTPException(status_code=404, detail=f"Challenge '{challenge_id}' not found.")
 
@@ -2027,8 +2184,11 @@ def join_challenge(challenge_id: str, payload: ChallengeJoinRequest, _api_key: s
 def challenge_leaderboard(
     challenge_id: str,
     ios_user_id: str | None = Query(None, min_length=3),
+    authorization: str | None = Header(None, alias="Authorization"),
 ) -> list[ChallengeLeaderboardEntry]:
     """Return the leaderboard sorted by overall improvement magnitude. Optionally mark is_me."""
+    if ios_user_id:
+        _assert_owner(ios_user_id, require_principal(authorization))
     if challenge_id not in _CHALLENGES:
         raise HTTPException(status_code=404, detail=f"Challenge '{challenge_id}' not found.")
 
@@ -2132,7 +2292,7 @@ def challenge_leaderboard(
 
 
 @app.post("/api/v1/challenges/{challenge_id}/check-in", response_model=ChallengeCheckInResponse)
-def challenge_check_in(challenge_id: str, payload: ChallengeCheckInRequest, _api_key: str = Depends(verify_api_key)) -> ChallengeCheckInResponse:
+def challenge_check_in(challenge_id: str, payload: ChallengeCheckInRequest, _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> ChallengeCheckInResponse:
     """C5: Daily check-in for an active challenge. Records today's run metrics and builds a streak.
 
     - Validates challenge exists and user has joined
@@ -2141,6 +2301,7 @@ def challenge_check_in(challenge_id: str, payload: ChallengeCheckInRequest, _api
     - If no run session today, still records the check-in but without metrics
     - Computes consecutive check-in streak
     """
+    _assert_owner(payload.user_id, principal_id)
     from datetime import timedelta
 
     if challenge_id not in _CHALLENGES:
@@ -2254,8 +2415,9 @@ def _resolve_user_by_id(session, user_id: int) -> User:
 
 
 @app.post("/api/v1/coach/generate-code", response_model=CoachCodeResponse)
-def generate_coach_code(payload: CoachCodeGenerateRequest, _api_key: str = Depends(verify_api_key)) -> CoachCodeResponse:
+def generate_coach_code(payload: CoachCodeGenerateRequest, _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> CoachCodeResponse:
     """Generate a unique 8-character coach code. Each user can create up to 5 active codes."""
+    _assert_owner(payload.ios_user_id, principal_id)
     try:
         with get_db_session() as session:
             user = _resolve_user(session, payload.ios_user_id)
@@ -2305,8 +2467,10 @@ def generate_coach_code(payload: CoachCodeGenerateRequest, _api_key: str = Depen
 def coach_students(
     coach_id: int = Query(..., ge=1),
     _api_key: str = Depends(verify_api_key),
+    principal_id: str = Depends(require_principal),
 ) -> list[CoachStudentResponse]:
     """List all students for a coach (looked up by user ID)."""
+    _assert_owner_numeric(coach_id, principal_id)
     try:
         with get_db_session() as session:
             _resolve_user_by_id(session, coach_id)
@@ -2337,8 +2501,9 @@ def coach_students(
 
 
 @app.post("/api/v1/coach/join", response_model=CoachJoinResponse)
-def coach_join(payload: CoachJoinRequest, _api_key: str = Depends(verify_api_key)) -> CoachJoinResponse:
+def coach_join(payload: CoachJoinRequest, _api_key: str = Depends(verify_api_key), principal_id: str = Depends(require_principal)) -> CoachJoinResponse:
     """Student joins a coach using a coach code."""
+    _assert_owner(payload.ios_user_id, principal_id)
     try:
         with get_db_session() as session:
             student = _resolve_user(session, payload.ios_user_id)
@@ -2399,8 +2564,10 @@ def coach_join(payload: CoachJoinRequest, _api_key: str = Depends(verify_api_key
 def coach_dashboard(
     coach_id: int = Query(..., ge=1),
     _api_key: str = Depends(verify_api_key),
+    principal_id: str = Depends(require_principal),
 ) -> CoachDashboardResponse:
     """Coach dashboard: list all students with their latest form summaries."""
+    _assert_owner_numeric(coach_id, principal_id)
     try:
         with get_db_session() as session:
             coach = _resolve_user_by_id(session, coach_id)
@@ -2489,6 +2656,7 @@ def club_leaderboard(
     club_code: str,
     ios_user_id: str | None = Query(None, min_length=3),
     _api_key: str = Depends(verify_api_key),
+    authorization: str | None = Header(None, alias="Authorization"),
 ) -> ClubLeaderboardResponse:
     """C4: Return a running-form leaderboard for a club/group.
 
@@ -2499,6 +2667,8 @@ def club_leaderboard(
     If the club_code does not match any coach code, returns empty with
     coming_soon=true so the frontend can show an appropriate placeholder.
     """
+    if ios_user_id:
+        _assert_owner(ios_user_id, require_principal(authorization))
     try:
         with get_db_session() as session:
             # Resolve club_code to a CoachCode
@@ -2674,6 +2844,7 @@ def challenge_notify(
     challenge_id: str,
     payload: ChallengeNotifyRequest,
     _api_key: str = Depends(verify_api_key),
+    _service: None = Depends(require_notify_service),
 ) -> ChallengeNotifyResponse:
     """RF-606: Generate WeChat subscribe message push data for challenge participants.
 
@@ -3038,6 +3209,7 @@ def share_image(
     user_id: str = Query(..., min_length=3),
     challenge_id: str | None = Query(None),
     _api_key: str = Depends(verify_api_key),
+    principal_id: str = Depends(require_principal),
 ) -> FastAPIResponse:
     """RF-607: Generate share images server-side as SVG.
 
@@ -3049,6 +3221,7 @@ def share_image(
     Returns SVG content (image/svg+xml). The client can render directly
     or convert to PNG via Canvas on the mini-program side.
     """
+    _assert_owner(user_id, principal_id)
     try:
         with get_db_session() as session:
             user = _resolve_user(session, user_id)

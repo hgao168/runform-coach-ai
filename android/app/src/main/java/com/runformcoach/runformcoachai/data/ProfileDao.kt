@@ -19,11 +19,11 @@ interface ProfileDao {
     suspend fun insert(entity: RunnerProfileEntity): Long
 
     @Query("SELECT * FROM runner_profiles WHERE user_id = :userId ORDER BY updated_at DESC LIMIT 1")
-    suspend fun getByUser(userId: String = "local"): RunnerProfileEntity?
+    suspend fun getByUser(userId: String): RunnerProfileEntity?
 
     @Query("SELECT * FROM runner_profiles WHERE user_id = :userId ORDER BY updated_at DESC LIMIT 1")
-    fun observeByUser(userId: String = "local"): Flow<RunnerProfileEntity?>
+    fun observeByUser(userId: String): Flow<RunnerProfileEntity?>
 
     @Query("DELETE FROM runner_profiles WHERE user_id = :userId")
-    suspend fun deleteByUser(userId: String = "local")
+    suspend fun deleteByUser(userId: String)
 }

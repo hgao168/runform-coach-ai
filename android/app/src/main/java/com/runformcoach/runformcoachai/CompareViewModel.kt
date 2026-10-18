@@ -3,10 +3,15 @@ package com.runformcoach.runformcoachai
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
+import com.runformcoach.runformcoachai.auth.TokenManager
 import com.runformcoach.runformcoachai.data.AnalysisDao
 import com.runformcoach.runformcoachai.data.AnalysisHistoryEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,8 +56,12 @@ class CompareViewModel
     constructor(
         private val api: RunFormApi,
         private val analysisDao: AnalysisDao,
+        private val tokenManager: TokenManager,
     ) : ViewModel() {
         private val gson = Gson()
+        private var boundAccountId: String? = tokenManager.currentUserId
+        private var accountJob = SupervisorJob(viewModelScope.coroutineContext[Job])
+        private var accountScope = CoroutineScope(viewModelScope.coroutineContext + accountJob)
 
         // ── Athlete list ───────────────────────────────────────────────────────────
 
@@ -92,6 +101,22 @@ class CompareViewModel
             loadHistory()
         }
 
+        /** Clear account-owned state before the next account's screen is rendered. */
+        fun bindAccount(accountId: String?) {
+            if (boundAccountId == accountId) return
+            accountJob.cancel()
+            accountJob = SupervisorJob(viewModelScope.coroutineContext[Job])
+            accountScope = CoroutineScope(viewModelScope.coroutineContext + accountJob)
+            boundAccountId = accountId
+            _historyItems.value = emptyList()
+            _selectedHistoryA.value = null
+            _selectedHistoryB.value = null
+            _selectedAthleteName.value = null
+            _compareResultState.value = CompareResultState.Idle
+            _customCompareResultState.value = CompareResultState.Idle
+            loadHistory()
+        }
+
         // ── Athlete loading ────────────────────────────────────────────────────────
 
         fun loadAthletes() {
@@ -113,6 +138,8 @@ class CompareViewModel
             athlete: AthleteListItem,
             analysis: AnalysisResponse,
         ) {
+            bindAccount(tokenManager.currentUserId)
+            if (boundAccountId == null) return
             _selectedAthleteName.value = athlete.name
             _compareResultState.value = CompareResultState.Loading
             val metrics = createPoseMetricsFromAnalysis(analysis)
@@ -126,11 +153,12 @@ class CompareViewModel
                             .language
                             .let { if (it == "zh") "zh" else "en" },
                 )
-            viewModelScope.launch {
+            accountScope.launch {
                 try {
                     val result = api.compareWithAthlete(request)
                     _compareResultState.value = CompareResultState.Success(result)
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     _compareResultState.value = CompareResultState.Error(e.message ?: "Unknown error")
                 }
             }
@@ -142,6 +170,8 @@ class CompareViewModel
             athlete: AthleteListItem,
             historyItem: AnalysisHistoryItem,
         ) {
+            bindAccount(tokenManager.currentUserId)
+            if (_historyItems.value.none { it.id == historyItem.id }) return
             _selectedAthleteName.value = athlete.name
             _compareResultState.value = CompareResultState.Loading
             val metrics = createPoseMetricsFromAnalysis(historyItem.result)
@@ -155,11 +185,12 @@ class CompareViewModel
                             .language
                             .let { if (it == "zh") "zh" else "en" },
                 )
-            viewModelScope.launch {
+            accountScope.launch {
                 try {
                     val result = api.compareWithAthlete(request)
                     _compareResultState.value = CompareResultState.Success(result)
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     _compareResultState.value = CompareResultState.Error(e.message ?: "Unknown error")
                 }
             }
@@ -181,23 +212,34 @@ class CompareViewModel
         // ── History loading (for custom compare) ───────────────────────────────────
 
         private fun loadHistory() {
-            viewModelScope.launch {
-                try {
-                    val entities = withContext(Dispatchers.IO) { analysisDao.getAll() }
-                    _historyItems.value = entities.map { it.toItem(gson) }.reversed()
-                } catch (_: Exception) {
+            val userId =
+                boundAccountId ?: run {
                     _historyItems.value = emptyList()
+                    return
+                }
+            accountScope.launch {
+                try {
+                    val entities = withContext(Dispatchers.IO) { analysisDao.getAll(userId) }
+                    if (boundAccountId == userId && tokenManager.currentUserId == userId) {
+                        _historyItems.value = entities.map { it.toItem(gson) }.reversed()
+                    }
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    if (boundAccountId == userId) _historyItems.value = emptyList()
                 }
             }
         }
 
         fun refreshHistory() {
+            bindAccount(tokenManager.currentUserId)
             loadHistory()
         }
 
         // ── Custom compare: select two history items ───────────────────────────────
 
         fun selectHistoryItem(item: AnalysisHistoryItem) {
+            bindAccount(tokenManager.currentUserId)
+            if (_historyItems.value.none { it.id == item.id }) return
             val a = _selectedHistoryA.value
             val b = _selectedHistoryB.value
             when {
@@ -214,10 +256,12 @@ class CompareViewModel
         }
 
         fun runCustomCompare() {
+            bindAccount(tokenManager.currentUserId)
+            if (boundAccountId == null) return
             val a = _selectedHistoryA.value ?: return
             val b = _selectedHistoryB.value ?: return
             _customCompareResultState.value = CompareResultState.Loading
-            viewModelScope.launch {
+            accountScope.launch {
                 try {
                     // Use analysis A as "user" and analysis B as "athlete" substitute
                     val metricsA = createPoseMetricsFromAnalysis(a.result)
@@ -247,6 +291,7 @@ class CompareViewModel
                         )
                     _customCompareResultState.value = CompareResultState.Success(result)
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     _customCompareResultState.value = CompareResultState.Error(e.message ?: "Unknown error")
                 }
             }

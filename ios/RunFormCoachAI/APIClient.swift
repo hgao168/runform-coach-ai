@@ -2,8 +2,6 @@ import Foundation
 
 final class APIClient {
     static let shared = APIClient()
-    private static let defaultStravaBackendBaseURL = "https://runform-coach-ai-production.up.railway.app"
-    private static let defaultAuthFallbackBaseURL = "https://runform-coach-ai-staging.up.railway.app"
     private static let maxRetries = 2
     private static let baseRetryDelay: TimeInterval = 0.5
 
@@ -29,10 +27,7 @@ final class APIClient {
            let fallbackURL = URL(string: fallback) {
             return fallbackURL
         }
-        if let defaultURL = URL(string: defaultStravaBackendBaseURL) {
-            return defaultURL
-        }
-        throw APIError.configuration("BACKEND_BASE_URL is not configured. Check project.yml build settings.")
+        return try resolvedBaseURL()
     }
 
     /// Resolved auth base URL with optional explicit override.
@@ -74,6 +69,22 @@ final class APIClient {
     }
 
     // MARK: - API Methods
+
+    private func authorize(_ request: inout URLRequest) throws {
+        guard let token = UserDefaults.standard.string(forKey: "auth.access.token.v1"),
+              !token.isEmpty else {
+            throw APIError.configuration("Sign in to sync account data.")
+        }
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    }
+
+    private func currentAccountID() throws -> String {
+        guard let userID = UserDefaults.standard.string(forKey: "app.user.id.v1"),
+              !userID.isEmpty else {
+            throw APIError.configuration("Sign in to sync account data.")
+        }
+        return userID
+    }
 
     func analyzeMetrics(_ metrics: PoseMetrics) async throws -> AnalysisResponse {
         let baseURL = try Self.resolvedBaseURL()
@@ -153,6 +164,7 @@ final class APIClient {
         return try await Self.withRetry { [self] in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "GET"
+            try self.authorize(&request)
             request.timeoutInterval = 20
 
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -258,10 +270,15 @@ final class APIClient {
 
     func fetchSessions() async throws -> [RunSessionResponse] {
         let baseURL = try Self.resolvedBaseURL()
-        let endpoint = baseURL.appendingPathComponent("api/v1/sessions")
+        var components = URLComponents(url: baseURL.appendingPathComponent("api/v1/sessions"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "ios_user_id", value: try currentAccountID())]
+        guard let endpoint = components?.url else {
+            throw APIError.configuration("Failed to build sessions URL.")
+        }
         return try await Self.withRetry { [self] in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "GET"
+            try self.authorize(&request)
             request.timeoutInterval = 20
 
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -277,10 +294,15 @@ final class APIClient {
 
     func fetchWeeklyTrends() async throws -> WeeklyTrendsResponse {
         let baseURL = try Self.resolvedBaseURL()
-        let endpoint = baseURL.appendingPathComponent("api/v1/sessions/trends")
+        var components = URLComponents(url: baseURL.appendingPathComponent("api/v1/sessions/trends"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "ios_user_id", value: try currentAccountID())]
+        guard let endpoint = components?.url else {
+            throw APIError.configuration("Failed to build session trends URL.")
+        }
         return try await Self.withRetry { [self] in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "GET"
+            try self.authorize(&request)
             request.timeoutInterval = 20
 
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -298,6 +320,7 @@ final class APIClient {
         return try await Self.withRetry { [self] in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "PUT"
+            try self.authorize(&request)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.timeoutInterval = 20
 
@@ -322,7 +345,7 @@ final class APIClient {
                 legLengthCm: profile.legLengthCm,
                 dateOfBirth: profile.dateOfBirth.map { dateFormatter.string(from: $0) },
                 weeklyExerciseHours: profile.weeklyExerciseHours,
-                email: profile.email.trimmingCharacters(in: .whitespacesAndNewlines)
+                email: nil
             )
             request.httpBody = try JSONEncoder().encode(payload)
 
@@ -394,6 +417,7 @@ final class APIClient {
         return try await Self.withRetry { [self] in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "GET"
+            try self.authorize(&request)
             request.timeoutInterval = 20
 
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -411,6 +435,7 @@ final class APIClient {
         return try await Self.withRetry { [self] in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "POST"
+            try self.authorize(&request)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("runform-coach-ai-2025-secure-key", forHTTPHeaderField: "X-API-Key")
             request.timeoutInterval = 20
@@ -438,6 +463,7 @@ final class APIClient {
         return try await Self.withRetry { [self] in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "GET"
+            try self.authorize(&request)
             request.timeoutInterval = 20
 
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -455,6 +481,7 @@ final class APIClient {
         return try await Self.withRetry { [self] in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "POST"
+            try self.authorize(&request)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("runform-coach-ai-2025-secure-key", forHTTPHeaderField: "X-API-Key")
             request.timeoutInterval = 20
@@ -503,39 +530,11 @@ final class APIClient {
     }
 
     private func stravaBaseURLCandidates() throws -> [URL] {
-        var candidates: [URL] = [try Self.resolvedStravaBaseURL()]
-        candidates.append(try Self.resolvedBaseURL())
-        if let productionURL = URL(string: Self.defaultStravaBackendBaseURL) {
-            candidates.append(productionURL)
-        }
-
-        var seen = Set<String>()
-        return candidates.filter { candidate in
-            let key = candidate.absoluteString.lowercased()
-            if seen.contains(key) {
-                return false
-            }
-            seen.insert(key)
-            return true
-        }
+        [try Self.resolvedStravaBaseURL()]
     }
 
     private func authBaseURLCandidates() throws -> [URL] {
-        var candidates: [URL] = [try Self.resolvedAuthBaseURL()]
-        candidates.append(try Self.resolvedBaseURL())
-        if let stagingURL = URL(string: Self.defaultAuthFallbackBaseURL) {
-            candidates.append(stagingURL)
-        }
-
-        var seen = Set<String>()
-        return candidates.filter { candidate in
-            let key = candidate.absoluteString.lowercased()
-            if seen.contains(key) {
-                return false
-            }
-            seen.insert(key)
-            return true
-        }
+        [try Self.resolvedAuthBaseURL()]
     }
 
     /// Generic Strava request with backend-URL fallback. Tries each candidate base URL,
@@ -562,6 +561,7 @@ final class APIClient {
             )
             var request = URLRequest(url: endpoint)
             request.httpMethod = method
+            try authorize(&request)
             request.timeoutInterval = timeout
             if let body {
                 request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])

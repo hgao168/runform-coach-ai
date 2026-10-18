@@ -470,6 +470,12 @@ struct ProfileView: View {
     }
 
     private func syncProfileToBackend(_ profile: TesterProfile) {
+        // Guest edits remain on-device. The server accepts profile writes only
+        // for a verified signed-in account; signIn syncs the guest draft later.
+        guard appStore.accessToken != nil,
+              appStore.currentUser?.id == appStore.appUserID else {
+            return
+        }
         Task {
             do {
                 _ = try await APIClient.shared.saveProfile(iosUserID: appStore.appUserID, profile: profile)

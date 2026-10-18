@@ -134,6 +134,60 @@ async def test_analyze_video_requires_video_file(client):
     assert response.status_code == 422, response.text
 
 
+@pytest.mark.anyio
+async def test_analyze_video_rejects_bytes_above_limit_without_running_analyzer(client, monkeypatch):
+    monkeypatch.setattr(main_mod, "MAX_ANALYZE_VIDEO_BYTES", 4)
+
+    def unexpected_analyzer(*args, **kwargs):
+        raise AssertionError("oversized video reached analyzer")
+
+    monkeypatch.setattr(main_mod, "analyze_running_video", unexpected_analyzer)
+    response = await client.post("/analyze", files={"video": ("run.mp4", b"12345", "video/mp4")})
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == "Video exceeds the upload size limit."
+
+
+@pytest.mark.anyio
+async def test_analyze_video_accepts_exact_byte_limit(client, monkeypatch):
+    monkeypatch.setattr(main_mod, "MAX_ANALYZE_VIDEO_BYTES", 4)
+    captured = {}
+
+    def fake_analyzer(video_bytes, filename, **kwargs):
+        captured["video_bytes"] = video_bytes
+        captured["filename"] = filename
+        return main_mod.AnalysisResponse(summary="ok", confidence=0.8, metrics=[], issues=[])
+
+    monkeypatch.setattr(main_mod, "analyze_running_video", fake_analyzer)
+    response = await client.post("/analyze", files={"video": ("run.mp4", b"1234", "video/mp4")})
+
+    assert response.status_code == 200, response.text
+    assert captured == {"video_bytes": b"1234", "filename": "run.mp4"}
+
+
+@pytest.mark.anyio
+async def test_analyze_stream_without_content_length_stops_before_multipart_spooling(client, monkeypatch):
+    monkeypatch.setattr(main_mod, "MAX_ANALYZE_VIDEO_BYTES", 4)
+    chunks_sent = []
+
+    async def multipart_body():
+        chunks_sent.append(1)
+        yield b"--safe\r\nContent-Disposition: form-data; name=\"video\"; filename=\"run.mp4\"\r\n\r\n"
+        chunks_sent.append(2)
+        yield b"x" * (70 * 1024)
+        chunks_sent.append(3)
+        yield b"\r\n--safe--\r\n"
+
+    response = await client.post(
+        "/analyze",
+        content=multipart_body(),
+        headers={"Content-Type": "multipart/form-data; boundary=safe"},
+    )
+
+    assert response.status_code == 413, response.text
+    assert chunks_sent == [1, 2]
+
+
 def test_transactional_email_uses_movenova_sender_by_default(monkeypatch):
     """Resend payload should use the production sender when no override is set."""
     captured_payload = {}

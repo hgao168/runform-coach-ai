@@ -2,6 +2,7 @@ package com.runformcoach.runformcoachai
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.runformcoach.runformcoachai.auth.TokenManager
 import com.runformcoach.runformcoachai.data.FeedbackDao
 import com.runformcoach.runformcoachai.data.FeedbackEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -54,6 +55,7 @@ class FeedbackViewModel
     constructor(
         private val api: RunFormApi,
         private val feedbackDao: FeedbackDao,
+        private val tokenManager: TokenManager,
     ) : ViewModel() {
         // ── Rating ──────────────────────────────────────────────────────────────────
 
@@ -89,6 +91,8 @@ class FeedbackViewModel
          * Tries network first; falls back to local Room storage.
          */
         fun submitFeedback(analysisId: String) {
+            val userId = tokenManager.currentUserId ?: return
+            val accessToken = tokenManager.accessToken ?: return
             val stars = _rating.value
             if (stars < 1) return // must select a rating
 
@@ -103,6 +107,7 @@ class FeedbackViewModel
 
             viewModelScope.launch {
                 try {
+                    if (tokenManager.currentUserId != userId || tokenManager.accessToken != accessToken) return@launch
                     // Try network submission first
                     val request =
                         FeedbackRequest(
@@ -113,27 +118,31 @@ class FeedbackViewModel
                     api.submitFeedback(request)
 
                     // Network success — also sync any pending offline feedback
-                    syncPendingFeedback()
+                    syncPendingFeedback(userId, accessToken)
 
                     lastSubmittedAnalysisId = analysisId
                     _submissionState.value = FeedbackSubmissionState.Submitted(offlineSaved = false)
                 } catch (e: Exception) {
                     // Network failed — save locally
-                    saveOffline(analysisId, stars, _comment.value)
+                    saveOffline(userId, accessToken, analysisId, stars, _comment.value)
                 }
             }
         }
 
         /** Save feedback locally via Room when offline. */
         private suspend fun saveOffline(
+            userId: String,
+            accessToken: String,
             analysisId: String,
             stars: Int,
             commentText: String,
         ) {
             try {
+                if (tokenManager.currentUserId != userId || tokenManager.accessToken != accessToken) return
                 withContext(Dispatchers.IO) {
                     feedbackDao.insert(
                         FeedbackEntity(
+                            userId = userId,
                             analysisId = analysisId,
                             rating = stars,
                             comment = commentText,
@@ -152,13 +161,17 @@ class FeedbackViewModel
         }
 
         /** Attempt to sync all locally-stored pending feedback to the server. */
-        private suspend fun syncPendingFeedback() {
+        private suspend fun syncPendingFeedback(
+            userId: String,
+            accessToken: String,
+        ) {
             try {
                 val pending =
                     withContext(Dispatchers.IO) {
-                        feedbackDao.getUnsynced()
+                        feedbackDao.getUnsynced(userId)
                     }
                 for (entity in pending) {
+                    if (tokenManager.currentUserId != userId || tokenManager.accessToken != accessToken) return
                     try {
                         api.submitFeedback(
                             FeedbackRequest(
@@ -168,7 +181,7 @@ class FeedbackViewModel
                             ),
                         )
                         withContext(Dispatchers.IO) {
-                            feedbackDao.markSynced(entity.id)
+                            feedbackDao.markSynced(entity.id, userId)
                         }
                     } catch (_: Exception) {
                         // Skip individual failures — keep them for next sync
@@ -177,7 +190,7 @@ class FeedbackViewModel
                 // Clean up old synced records (>7 days)
                 val cutoff = System.currentTimeMillis() - 7 * 24 * 60 * 60 * 1000L
                 withContext(Dispatchers.IO) {
-                    feedbackDao.deleteSyncedOlderThan(cutoff)
+                    feedbackDao.deleteSyncedOlderThan(cutoff, userId)
                 }
             } catch (_: Exception) {
                 // Swallow sync errors — not critical
