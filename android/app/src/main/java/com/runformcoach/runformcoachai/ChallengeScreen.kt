@@ -57,7 +57,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-fun challengeScreen(viewModel: ChallengeViewModel = hiltViewModel()) {
+fun challengeScreen(
+    vm: AppViewModel,
+    viewModel: ChallengeViewModel = hiltViewModel(),
+) {
+    viewModel.bindAccount(vm.currentAccountId)
     val listState by viewModel.listState.collectAsState()
     val joinState by viewModel.joinState.collectAsState()
     val checkInState by viewModel.checkInState.collectAsState()

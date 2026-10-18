@@ -165,7 +165,7 @@ fun appRoot(vm: AppViewModel = hiltViewModel()) {
                     0 -> analyzeScreen(vm)
                     1 -> historyScreen(vm)
                     2 -> planScreen(vm)
-                    3 -> challengeScreen()
+                    3 -> challengeScreen(vm)
                     4 -> profileScreen(vm)
                 }
             }
