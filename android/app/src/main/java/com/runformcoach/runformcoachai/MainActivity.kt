@@ -130,6 +130,7 @@ fun appRoot(vm: AppViewModel = hiltViewModel()) {
                         val selected = selectedTab == index
                         val label = stringResource(tab.labelRes)
                         NavigationBarItem(
+                            modifier = if (index == 4) Modifier.testTag("profile_tab") else Modifier,
                             selected = selected,
                             onClick = { selectedTab = index },
                             icon = {
@@ -159,7 +160,8 @@ fun appRoot(vm: AppViewModel = hiltViewModel()) {
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
+                        .padding(innerPadding)
+                        .testTag("home_screen"),
             ) {
                 when (selectedTab) {
                     0 -> analyzeScreen(vm)

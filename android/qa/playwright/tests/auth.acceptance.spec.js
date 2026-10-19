@@ -5,6 +5,7 @@ const {
   expectVisible,
   fill,
   launchApp,
+  selector,
   tap
 } = require('../src/android');
 
@@ -57,6 +58,16 @@ test('@acceptance valid user can log in and log out', async () => {
   await fill(device, app.tags.password, process.env.QA_PASSWORD);
   await tap(device, app.tags.submit);
   await expectVisible(device, app.tags.home);
+  await tap(device, app.tags.profileTab);
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      await device.wait(selector(app.tags.logout), { timeout: 250 });
+      break;
+    } catch {
+      await device.scroll(selector(app.tags.profileList), 'down', 0.9);
+    }
+  }
   await tap(device, app.tags.logout);
+  await tap(device, app.tags.logoutConfirm);
   await expectVisible(device, app.tags.email);
 });

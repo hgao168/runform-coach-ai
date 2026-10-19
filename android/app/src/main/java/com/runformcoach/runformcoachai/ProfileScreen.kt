@@ -94,7 +94,7 @@ fun profileScreen(vm: AppViewModel) {
         )
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().testTag("profile_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -319,7 +319,7 @@ fun profileScreen(vm: AppViewModel) {
         item {
             Button(
                 onClick = { showLogoutDialog = true },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("profile_logout"),
                 shape = RoundedCornerShape(14.dp),
                 colors =
                     ButtonDefaults.buttonColors(
@@ -345,7 +345,7 @@ fun profileScreen(vm: AppViewModel) {
                 Text(stringResource(R.string.logout_confirm), color = AppColors.TextSecondary)
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.testTag("profile_logout_confirm"), onClick = {
                     showLogoutDialog = false
                     vm.logout()
                 }) {

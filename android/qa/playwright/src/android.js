@@ -1,11 +1,11 @@
-const { _android, expect } = require('@playwright/test');
+const { _android } = require('@playwright/test');
 
 function env(name, fallback) {
   return process.env[name] || fallback;
 }
 
 const app = {
-  packageName: env('APP_PACKAGE', 'com.runform'),
+  packageName: env('APP_PACKAGE', 'com.runformcoach.runformcoachai'),
   activity: process.env.APP_ACTIVITY,
   tags: {
     email: env('TAG_LOGIN_EMAIL', 'login_email'),
@@ -13,7 +13,10 @@ const app = {
     submit: env('TAG_LOGIN_SUBMIT', 'login_submit'),
     error: env('TAG_LOGIN_ERROR', 'login_error'),
     home: env('TAG_HOME_SCREEN', 'home_screen'),
+    profileTab: env('TAG_PROFILE_TAB', 'profile_tab'),
+    profileList: env('TAG_PROFILE_LIST', 'profile_list'),
     logout: env('TAG_LOGOUT', 'profile_logout'),
+    logoutConfirm: env('TAG_LOGOUT_CONFIRM', 'profile_logout_confirm'),
     register: env('TAG_REGISTER_LINK', 'register_link'),
     forgotPassword: env('TAG_FORGOT_PASSWORD_LINK', 'forgot_password_link')
   }
@@ -46,7 +49,34 @@ async function connectAndroid() {
   return candidates[0];
 }
 
-async function launchApp(device, { clearData = true } = {}) {
+function validateAppIdentity() {
+  if (!/^[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+$/.test(app.packageName)) {
+    throw new Error('APP_PACKAGE must be a valid Android package name.');
+  }
+  if (app.activity && !/^\.?[A-Za-z_][\w.$]*$/.test(app.activity)) {
+    throw new Error('APP_ACTIVITY must be a valid Android activity class.');
+  }
+}
+
+async function verifyDisposableAvd(device) {
+  const serial = device.serial();
+  const expectedName = process.env.QA_DISPOSABLE_AVD_NAME || '';
+  if (process.env.QA_CLEAR_APP_DATA !== '1' ||
+      process.env.ANDROID_SERIAL !== serial ||
+      !/^emulator-\d+$/.test(serial) ||
+      !/^runform-qa-disposable-[a-z0-9_-]+$/.test(expectedName)) {
+    throw new Error('App-data clearing requires QA_CLEAR_APP_DATA=1, explicit emulator ANDROID_SERIAL, and a runform-qa-disposable-* AVD name.');
+  }
+  const qemu = (await device.shell('getprop ro.kernel.qemu')).toString().trim();
+  const actualName = (await device.shell('getprop ro.boot.qemu.avd_name')).toString().trim();
+  if (qemu !== '1' || actualName !== expectedName) {
+    throw new Error('Refusing app-data clearing: device is not the named disposable AVD.');
+  }
+}
+
+async function launchApp(device, { clearData = process.env.QA_CLEAR_APP_DATA === '1' } = {}) {
+  validateAppIdentity();
+  if (clearData) await verifyDisposableAvd(device);
   await device.shell(`am force-stop ${app.packageName}`);
   if (clearData) await device.shell(`pm clear ${app.packageName}`);
 
@@ -60,24 +90,21 @@ async function launchApp(device, { clearData = true } = {}) {
 }
 
 async function waitFor(device, tag) {
-  return device.wait({ selector: selector(tag), state: 'visible' });
+  await device.wait(selector(tag));
 }
 
 async function fill(device, tag, value) {
-  const element = await waitFor(device, tag);
-  await element.fill(value);
+  await waitFor(device, tag);
+  await device.fill(selector(tag), value);
 }
 
 async function tap(device, tag) {
-  const element = await waitFor(device, tag);
-  await element.tap();
+  await waitFor(device, tag);
+  await device.tap(selector(tag));
 }
 
 async function expectVisible(device, tag) {
-  await expect.poll(async () => {
-    const element = await device.$(selector(tag));
-    return Boolean(element);
-  }).toBe(true);
+  await waitFor(device, tag);
 }
 
 module.exports = {

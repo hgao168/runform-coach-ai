@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -145,7 +146,7 @@ fun loginScreen(
                                 keyboardType = KeyboardType.Email,
                                 imeAction = ImeAction.Next,
                             ),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().testTag("login_email"),
                         colors = textFieldColors,
                         enabled = !isLoading,
                     )
@@ -188,7 +189,7 @@ fun loginScreen(
                                 keyboardType = KeyboardType.Password,
                                 imeAction = ImeAction.Done,
                             ),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().testTag("login_password"),
                         colors = textFieldColors,
                         enabled = !isLoading,
                     )
@@ -204,7 +205,7 @@ fun loginScreen(
                             text = displayError ?: "",
                             color = AppColors.Red,
                             fontSize = 13.sp,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().testTag("login_error"),
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -228,7 +229,7 @@ fun loginScreen(
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login_submit"),
                         shape = RoundedCornerShape(14.dp),
                         colors =
                             ButtonDefaults.buttonColors(
@@ -267,7 +268,7 @@ fun loginScreen(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier =
-                        Modifier.clickable(enabled = !isLoading) {
+                        Modifier.testTag("forgot_password_link").clickable(enabled = !isLoading) {
                             vm.resetLoginState()
                             onNavigateToForgotPassword()
                         },
@@ -278,7 +279,7 @@ fun loginScreen(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier =
-                        Modifier.clickable(enabled = !isLoading) {
+                        Modifier.testTag("register_link").clickable(enabled = !isLoading) {
                             vm.resetLoginState()
                             onNavigateToRegister()
                         },

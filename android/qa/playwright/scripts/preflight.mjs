@@ -31,8 +31,17 @@ if (online.length === 0) failures.push('No online emulator/device reported by ad
 if (online.length > 1 && !process.env.ANDROID_SERIAL) {
   failures.push(`Multiple devices are online (${online.join(', ')}); set ANDROID_SERIAL.`);
 }
+if ((process.env.ANDROID_SERIAL || online[0]) &&
+    !/^emulator-\d+$/.test(process.env.ANDROID_SERIAL || online[0])) {
+  warnings.push('Selected device is physical. App-data clearing is forbidden; UI tests may still change its signed-in session.');
+}
 if (!process.env.APP_PACKAGE) {
-  warnings.push('APP_PACKAGE is unset; the default com.runform will be used.');
+  warnings.push('APP_PACKAGE is unset; the default com.runformcoach.runformcoachai will be used.');
+}
+if (process.env.QA_CLEAR_APP_DATA === '1' &&
+    (!/^emulator-\d+$/.test(process.env.ANDROID_SERIAL || '') ||
+     !/^runform-qa-disposable-[a-z0-9_-]+$/.test(process.env.QA_DISPOSABLE_AVD_NAME || ''))) {
+  failures.push('App-data reset requires an explicit emulator ANDROID_SERIAL and runform-qa-disposable-* QA_DISPOSABLE_AVD_NAME.');
 }
 if (!process.env.QA_EMAIL || !process.env.QA_PASSWORD) {
   warnings.push('QA credentials are unset; credential-dependent tests will be skipped.');
