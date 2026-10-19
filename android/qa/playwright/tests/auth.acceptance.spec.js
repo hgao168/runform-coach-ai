@@ -68,6 +68,7 @@ test('@acceptance valid user can log in and log out', async () => {
     }
   }
   await tap(device, app.tags.logout);
+  await expectVisible(device, app.tags.logoutConfirm);
   await tap(device, app.tags.logoutConfirm);
   await expectVisible(device, app.tags.email);
 });
