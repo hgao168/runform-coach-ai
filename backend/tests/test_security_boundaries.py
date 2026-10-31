@@ -45,6 +45,34 @@ async def test_profile_cannot_change_account_email(client, test_user):
 
 
 @pytest.mark.anyio
+async def test_get_profile_requires_token_and_returns_saved_fields(client, test_user):
+    assert (await client.get("/profile")).status_code == 401
+
+    saved = await client.put(
+        "/profile",
+        json={
+            "ios_user_id": test_user,
+            "height_cm": 180.5,
+            "weekly_mileage_km": 42,
+            "target": "Half Marathon",
+            "date_of_birth": "1990-05-01",
+        },
+        headers=_headers(test_user),
+    )
+    assert saved.status_code == 200, saved.text
+
+    response = await client.get("/profile", headers=_headers(test_user))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ios_user_id"] == test_user
+    assert body["height_cm"] == 180.5
+    assert body["weekly_mileage_km"] == 42
+    assert body["target"] == "Half Marathon"
+    assert body["date_of_birth"] == "1990-05-01"
+    assert "password_hash" not in body
+
+
+@pytest.mark.anyio
 async def test_session_and_strava_mutations_reject_other_account(client, test_user):
     with get_db_session() as session:
         session.add(User(ios_user_id="second-account"))

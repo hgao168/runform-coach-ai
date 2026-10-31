@@ -77,6 +77,7 @@ from .schemas import (
     InviteStatusResponse,
     NotificationItem,
     PoseMetricsInput,
+    ProfileResponse,
     ProfileSaveRequest,
     ProfileSaveResponse,
     RunSessionCreate,
@@ -321,6 +322,27 @@ def require_principal(authorization: str | None = Header(None, alias="Authorizat
         if session.scalar(select(User.id).where(User.ios_user_id == ios_user_id)) is None:
             raise HTTPException(status_code=401, detail="Account no longer exists.")
     return ios_user_id
+
+
+@app.get("/profile", response_model=ProfileResponse)
+def get_profile(
+    _api_key: str = Depends(verify_api_key),
+    principal_id: str = Depends(require_principal),
+) -> ProfileResponse:
+    """Return the authenticated user's profile fields."""
+    try:
+        with get_db_session() as session:
+            user = session.scalar(select(User).where(User.ios_user_id == principal_id))
+            if user is None:
+                raise HTTPException(status_code=404, detail="User not found.")
+            return ProfileResponse(
+                ios_user_id=user.ios_user_id,
+                **{field: getattr(user, field, None) for field in _PROFILE_FIELDS},
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to load profile: {exc}") from exc
 
 
 @app.put("/profile", response_model=ProfileSaveResponse)
