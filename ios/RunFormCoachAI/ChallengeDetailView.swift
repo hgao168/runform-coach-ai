@@ -87,7 +87,7 @@ struct ChallengeDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle(
                     "Your Progress",
-                    subtitle: currentChallenge.joined == true ? String(localized: "Keep stacking days") : String(localized: "Join to start tracking"),
+                    subtitle: currentChallenge.joined == true ? "Keep stacking days" : "Join to start tracking",
                     systemImage: "chart.bar.fill"
                 )
 
@@ -221,7 +221,7 @@ struct ChallengeDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(
                 "Leaderboard",
-                subtitle: String(localized: "Top performers"),
+                subtitle: "Top performers",
                 systemImage: "list.number"
             )
             NavigationLink {

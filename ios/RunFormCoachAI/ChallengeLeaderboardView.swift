@@ -133,7 +133,7 @@ struct LeaderboardRow: View {
                 // Rank badge
                 ZStack {
                     Circle()
-                        .fill(entry.isMe ? AppTheme.actionGradient : Color.white.opacity(0.08))
+                        .fill(entry.isMe ? AnyShapeStyle(AppTheme.actionGradient) : AnyShapeStyle(.white.opacity(0.08)))
                         .frame(width: 40, height: 40)
                     Text(rankEmoji)
                         .font(rank <= 3 ? .title3 : .caption.bold())

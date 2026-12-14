@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Challenge models
 
-struct ChallengeInfo: Codable, Identifiable {
+struct ChallengeInfo: Codable, Identifiable, Equatable {
     let id: String
     let name: String
     let description: String
