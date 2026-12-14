@@ -31,7 +31,7 @@ struct ChallengeDetailView: View {
         .navigationTitle(currentChallenge.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .onChange(of: appStore.selectedChallenge) { _, new in
+        .onChange(of: appStore.selectedChallenge) { new in
             if let new, new.id == currentChallenge.id {
                 currentChallenge = new
             }
