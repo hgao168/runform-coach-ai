@@ -483,6 +483,6 @@ private struct TrendBarRow: View {
 
 extension CGFloat {
     func clamped(to limits: ClosedRange<CGFloat>) -> CGFloat {
-        min(max(self, limits.lowerBound), limits.upperBound)
+        Swift.min(Swift.max(self, limits.lowerBound), limits.upperBound)
     }
 }
