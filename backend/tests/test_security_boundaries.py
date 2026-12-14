@@ -92,8 +92,12 @@ async def test_session_and_strava_mutations_reject_other_account(client, test_us
 def test_signed_tokens_reject_tampering_expiry_and_legacy_format(monkeypatch):
     token = main_mod._make_access_token("test-user-001")
     assert main_mod._verify_access_token(f"Bearer {token}") == "test-user-001"
+    token_body, signature = token.rsplit(".", 1)
+    # Changing the first Base64 symbol always changes the decoded signature bytes.
+    replacement = "B" if signature[0] == "A" else "A"
+    tampered_token = f"{token_body}.{replacement}{signature[1:]}"
     with pytest.raises(main_mod.HTTPException) as tampered:
-        main_mod._verify_access_token(f"Bearer {token[:-1]}A")
+        main_mod._verify_access_token(f"Bearer {tampered_token}")
     assert tampered.value.status_code == 401
 
     monkeypatch.setattr(main_mod, "AUTH_TOKEN_TTL_SECONDS", -1)
