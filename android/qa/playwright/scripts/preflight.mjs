@@ -36,7 +36,7 @@ if ((process.env.ANDROID_SERIAL || online[0]) &&
   warnings.push('Selected device is physical. App-data clearing is forbidden; UI tests may still change its signed-in session.');
 }
 if (!process.env.APP_PACKAGE) {
-  warnings.push('APP_PACKAGE is unset; the default com.runformcoach.runformcoachai will be used.');
+  warnings.push('APP_PACKAGE is unset; the default ai.movenova will be used.');
 }
 if (process.env.QA_CLEAR_APP_DATA === '1' &&
     (!/^emulator-\d+$/.test(process.env.ANDROID_SERIAL || '') ||

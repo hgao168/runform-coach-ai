@@ -33,21 +33,25 @@ android {
         }
     }
 
+    val productionApiUrl = "https://runform-coach-ai-production.up.railway.app/"
+
     defaultConfig {
-        applicationId = "com.runformcoach.runformcoachai"
+        applicationId = "ai.movenova"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.7"
+        versionCode = 10
+        versionName = "1.7.3"
+
+        // Use Google’s sample app ID until production AdMob is configured.
+        manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
 
         buildConfigField("String", "STAGING_URL", "\"https://runform-coach-ai-staging.up.railway.app/\"")
-        buildConfigField("String", "PRODUCTION_URL", "\"https://api.runformcoach.com/\"")
+        buildConfigField("String", "PRODUCTION_URL", "\"$productionApiUrl\"")
     }
 
     buildTypes {
         debug {
             buildConfigField("String", "API_BASE_URL", "\"https://runform-coach-ai-staging.up.railway.app/\"")
-            manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         }
         release {
             isMinifyEnabled = true
@@ -56,9 +60,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            buildConfigField("String", "API_BASE_URL", "\"https://api.runformcoach.com/\"")
-            // TODO: Replace with production AdMob App ID before release
-            manifestPlaceholders["admobAppId"] = "ca-app-pub-xxxxxxxxxxxxxxxx~xxxxxxxxxxx"
+            buildConfigField("String", "API_BASE_URL", "\"$productionApiUrl\"")
         }
     }
     compileOptions {

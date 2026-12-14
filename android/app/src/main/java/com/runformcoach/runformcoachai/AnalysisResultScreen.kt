@@ -772,15 +772,8 @@ private fun qualityBarColor(score: Double): Color =
 
 // ── AdMob Banner Ad (RF-962) ──────────────────────────────────────────────────
 
-/**
- * Test ad unit ID for debug builds.
- * TODO: Replace production ad unit ID placeholder before release.
- * See: https://developers.google.com/admob/android/test-ads
- */
-private const val BANNER_AD_UNIT_ID_TEST = "ca-app-pub-3940256099942544/6300978111"
-
-// TODO: Replace with production ad unit ID before release
-private const val BANNER_AD_UNIT_ID_PRODUCTION = "ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx"
+// Google’s fixed-size demo banner is safe for both debug and internal release builds.
+private const val DEMO_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
 
 /**
  * A simple Banner Ad wrapped for Jetpack Compose using AndroidView.
@@ -793,7 +786,7 @@ private fun bannerAdView(modifier: Modifier = Modifier) {
         remember(context) {
             AdView(context).apply {
                 setAdSize(AdSize.BANNER)
-                adUnitId = if (com.runformcoach.runformcoachai.BuildConfig.DEBUG) BANNER_AD_UNIT_ID_TEST else BANNER_AD_UNIT_ID_PRODUCTION
+                adUnitId = DEMO_BANNER_AD_UNIT_ID
                 layoutParams =
                     ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,

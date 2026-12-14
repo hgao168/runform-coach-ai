@@ -5,7 +5,7 @@ function env(name, fallback) {
 }
 
 const app = {
-  packageName: env('APP_PACKAGE', 'com.runformcoach.runformcoachai'),
+  packageName: env('APP_PACKAGE', 'ai.movenova'),
   activity: process.env.APP_ACTIVITY,
   tags: {
     email: env('TAG_LOGIN_EMAIL', 'login_email'),

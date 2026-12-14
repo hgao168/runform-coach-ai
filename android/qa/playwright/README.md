@@ -22,7 +22,7 @@ someone's phone.
 
 Requirements: Node 20+, npm, Android SDK platform-tools (`adb`), one online
 emulator/device, and a debug/QA APK installed on that device. The default app
-package is `com.runformcoach.runformcoachai`.
+package is `ai.movenova`.
 
 From this directory:
 
@@ -38,7 +38,7 @@ the harness intentionally does not automatically load secrets from a file.
 PowerShell example:
 
 ```powershell
-$env:APP_PACKAGE = "com.runformcoach.runformcoachai"
+$env:APP_PACKAGE = "ai.movenova"
 $env:ANDROID_SERIAL = "emulator-5554"
 $env:QA_EMAIL = "android.qa@example.test"
 $env:QA_PASSWORD = "<secret>"
@@ -50,7 +50,7 @@ npm run test:acceptance
 Bash example:
 
 ```bash
-export APP_PACKAGE=com.runformcoach.runformcoachai
+export APP_PACKAGE=ai.movenova
 export ANDROID_SERIAL=emulator-5554
 export QA_EMAIL=android.qa@example.test
 export QA_PASSWORD='<secret>'

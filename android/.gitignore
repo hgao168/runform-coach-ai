@@ -27,3 +27,4 @@ gradle/wrapper/gradle-wrapper.jar
 
 # Test coverage
 *.exec
+/keystore.properties

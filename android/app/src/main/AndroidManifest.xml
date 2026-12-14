@@ -14,6 +14,8 @@
     <application
         android:name=".RunFormApplication"
         android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="RunForm Injury Prevention Coach"
         android:theme="@style/Theme.Material3.DynamicColors.DayNight"
         android:usesCleartextTraffic="true">
@@ -45,7 +47,7 @@
             android:foregroundServiceType="dataSync"
             android:exported="false" />
 
-        <!-- RF-962: AdMob App ID — switched per build type via manifestPlaceholders -->
+        <!-- RF-962: AdMob App ID comes from the Gradle manifest placeholder. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="${admobAppId}" />
