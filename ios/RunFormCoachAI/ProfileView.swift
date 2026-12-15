@@ -31,6 +31,7 @@ struct ProfileView: View {
     @State private var dateOfBirth: Date = Calendar.current.date(byAdding: .year, value: -30, to: Date()) ?? Date()
     @State private var weeklyExerciseHours: Double = 5
     @State private var savedMessage: String?
+    @State private var baseline = TesterProfile()
     @State private var emailError: String?
     @State private var stravaMessage: String?
     @State private var googleLinkPassword = ""
@@ -283,7 +284,7 @@ struct ProfileView: View {
                 Button {
                     saveProfile()
                 } label: {
-                    Label("Save Profile", systemImage: "checkmark.circle.fill")
+                    Label(appStore.isSavingProfile ? "Saving…" : "Save Profile", systemImage: "checkmark.circle.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(GradientButtonStyle())
@@ -451,6 +452,7 @@ struct ProfileView: View {
                 nickname = dbName
             }
         }
+        baseline = formProfile()
     }
 
     private func saveProfile() {
@@ -475,11 +477,29 @@ struct ProfileView: View {
         emailError = nil
         email = normalizedEmail
 
-        let profile = TesterProfile(
+        let edited = formProfile()
+        let before = baseline
+        let accountID = appStore.currentUser?.id
+        savedMessage = nil
+        Task {
+            do {
+                try await appStore.saveRemoteProfile(edited: edited, baseline: before)
+                guard appStore.currentUser?.id == accountID else { return }
+                loadDraftFromStore()
+                savedMessage = String(localized: "profile.saved")
+            } catch {
+                guard appStore.currentUser?.id == accountID else { return }
+                savedMessage = String(format: String(localized: "profile.save.failed %@"), error.localizedDescription)
+            }
+        }
+    }
+
+    private func formProfile() -> TesterProfile {
+        TesterProfile(
             firstName: firstName,
             lastName: lastName,
             nickname: nickname,
-            email: normalizedEmail,
+            email: email,
             level: level,
             weeklyMileageKm: weeklyMileageKm,
             runningDaysPerWeek: runningDaysPerWeek,
@@ -494,31 +514,6 @@ struct ProfileView: View {
             legLengthCm: Double(legLengthCmText.replacingOccurrences(of: ",", with: ".")),
             shoeBrandModel: shoeBrandModel
         )
-        appStore.profile = profile
-        savedMessage = String(localized: "profile.saved")
-
-        syncProfileToBackend(profile)
-    }
-
-    private func syncProfileToBackend(_ profile: TesterProfile) {
-        // Guest edits remain on-device. The server accepts profile writes only
-        // for a verified signed-in account; signIn syncs the guest draft later.
-        guard appStore.accessToken != nil,
-              appStore.currentUser?.id == appStore.appUserID else {
-            return
-        }
-        Task {
-            do {
-                _ = try await APIClient.shared.saveProfile(iosUserID: appStore.appUserID, profile: profile)
-                await MainActor.run {
-                    savedMessage = "Profile synced successfully."
-                }
-            } catch {
-                await MainActor.run {
-                    savedMessage = String(format: String(localized: "profile.save.failed %@"), error.localizedDescription)
-                }
-            }
-        }
     }
 
     private func isValidEmail(_ value: String) -> Bool {

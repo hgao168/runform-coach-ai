@@ -314,47 +314,34 @@ final class APIClient {
         }
     }
 
-    func saveProfile(iosUserID: String, profile: TesterProfile) async throws -> ProfileSaveResponse {
-        let baseURL = try Self.resolvedBaseURL()
-        let endpoint = baseURL.appendingPathComponent("profile")
+    func fetchProfile(userID: String) async throws -> ProfileUpdate {
+        try await profileRequest(userID: userID, method: "GET", body: nil)
+    }
+
+    func saveProfile(_ changes: ProfileUpdate) async throws -> ProfileSaveResponse {
+        let body = try JSONEncoder().encode(changes)
+        return try await profileRequest(userID: changes.iosUserId, method: "PUT", body: body)
+    }
+
+    private func profileRequest<Response: Decodable>(userID: String, method: String, body: Data?) async throws -> Response {
+        let endpoint = try Self.resolvedBaseURL().appendingPathComponent("profile")
         return try await Self.withRetry { [self] in
+            guard try currentAccountID() == userID else {
+                throw APIError.configuration("Profile account changed.")
+            }
             var request = URLRequest(url: endpoint)
-            request.httpMethod = "PUT"
-            try self.authorize(&request)
+            request.httpMethod = method
+            try authorize(&request)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.timeoutInterval = 20
-
-            let dateFormatter = ISO8601DateFormatter()
-            dateFormatter.formatOptions = [.withFullDate]
-
-            let payload = ProfileSaveRequest(
-                iosUserId: iosUserID,
-                firstName: profile.firstName.isEmpty ? nil : profile.firstName,
-                lastName: profile.lastName.isEmpty ? nil : profile.lastName,
-                nickname: profile.nickname.isEmpty ? nil : profile.nickname,
-                level: profile.level.rawValue,
-                weeklyMileageKm: profile.weeklyMileageKm,
-                runningDaysPerWeek: profile.runningDaysPerWeek,
-                heightCm: profile.heightCm,
-                weightKg: profile.weightKg,
-                target: profile.target,
-                injuryNote: profile.injuryNote.isEmpty ? nil : profile.injuryNote,
-                gender: profile.gender.rawValue,
-                shoeSize: profile.shoeSize.isEmpty ? nil : profile.shoeSize,
-                shoeBrandModel: profile.shoeBrandModel.isEmpty ? nil : profile.shoeBrandModel,
-                legLengthCm: profile.legLengthCm,
-                dateOfBirth: profile.dateOfBirth.map { dateFormatter.string(from: $0) },
-                weeklyExerciseHours: profile.weeklyExerciseHours,
-                email: nil
-            )
-            request.httpBody = try JSONEncoder().encode(payload)
+            request.httpBody = body
 
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 let message = String(data: data, encoding: .utf8) ?? "Bad server response"
                 throw APIError.server(message, statusCode: (response as? HTTPURLResponse)?.statusCode)
             }
-            return try JSONDecoder().decode(ProfileSaveResponse.self, from: data)
+            return try JSONDecoder().decode(Response.self, from: data)
         }
     }
 

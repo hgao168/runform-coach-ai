@@ -44,6 +44,9 @@ final class AppStore: ObservableObject {
         history.first?.result.confidence
     }
 
+    private var profileRequestRevision = 0
+    @Published private(set) var isSavingProfile = false
+
     private let profileKey = "tester.profile.v1"
     private let appUserIDKey = "app.user.id.v1"
     private let accessTokenKey = "auth.access.token.v1"
@@ -356,12 +359,42 @@ final class AppStore: ObservableObject {
             UserDefaults.standard.set(userData, forKey: currentUserKey)
         }
         saveProfile()
-        let profileForSync = profile
-        let signedInID = response.user.id
-        Task {
-            guard currentUser?.id == signedInID else { return }
-            _ = try? await APIClient.shared.saveProfile(iosUserID: signedInID, profile: profileForSync)
+        profileRequestRevision += 1
+        isSavingProfile = false
+        Task { await refreshRemoteProfile() }
+    }
+
+    func refreshRemoteProfile() async {
+        guard let user = currentUser, let token = accessToken, user.id == appUserID, !isSavingProfile else { return }
+        profileRequestRevision += 1
+        let revision = profileRequestRevision
+        guard let remote = try? await APIClient.shared.fetchProfile(userID: user.id),
+              remote.iosUserId == user.id,
+              profileRequestRevision == revision, currentUser?.id == user.id, accessToken == token else { return }
+        profile = remote.applying(to: profile)
+        alignProfileWithAuthenticatedUser(user)
+    }
+
+    func saveRemoteProfile(edited: TesterProfile, baseline: TesterProfile) async throws {
+        guard let user = currentUser, let token = accessToken, user.id == appUserID, !isSavingProfile else {
+            throw APIError.configuration("Sign in to sync account data.")
         }
+        profileRequestRevision += 1
+        let revision = profileRequestRevision
+        isSavingProfile = true
+        defer {
+            if profileRequestRevision == revision {
+                isSavingProfile = false
+            }
+        }
+        let changes = ProfileUpdate.changes(for: user.id, from: baseline, to: edited)
+        let result = try await APIClient.shared.saveProfile(changes)
+        guard result.saved, result.iosUserId == user.id,
+              profileRequestRevision == revision, currentUser?.id == user.id, accessToken == token else {
+            throw APIError.configuration("Could not confirm the profile save.")
+        }
+        profile = changes.applying(to: profile)
+        alignProfileWithAuthenticatedUser(user)
     }
 
     private func alignProfileWithAuthenticatedUser(_ user: UserResponse) {

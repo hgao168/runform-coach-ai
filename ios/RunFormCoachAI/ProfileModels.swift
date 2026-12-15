@@ -117,7 +117,7 @@ struct TesterProfile: Codable, Equatable {
     }
 }
 
-struct ProfileSaveRequest: Encodable {
+struct ProfileUpdate: Codable {
     let iosUserId: String
     let firstName: String?
     let lastName: String?
@@ -135,7 +135,7 @@ struct ProfileSaveRequest: Encodable {
     let legLengthCm: Double?
     let dateOfBirth: String?
     let weeklyExerciseHours: Double?
-    let email: String?
+    let email: String
 
     enum CodingKeys: String, CodingKey {
         case iosUserId = "ios_user_id"
