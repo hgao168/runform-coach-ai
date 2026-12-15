@@ -48,14 +48,14 @@ public final class CadenceDetector: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.runformcoachai.cadence")
     private var filteredValue: Double = 0.0
     private var filteredHistory: [Double] = []
-    private var rawHistory: [Double] = []
+    private var lastUpdateTime: TimeInterval?
     private var sampleCount: Int = 0
     private var lastStepTime: TimeInterval?
     private var stepIntervals: [Double] = []  // recent step-to-step intervals in seconds
 
-    // Maximum number of samples in history (windowSeconds * ~60 Hz)
+    // Maximum number of samples in the configured analysis window.
     private var maxHistorySamples: Int {
-        max(Int(windowSeconds * 60), 90)
+        max(Int(windowSeconds * samplingRate), 90)
     }
 
     // MARK: - Init
@@ -108,7 +108,7 @@ public final class CadenceDetector: @unchecked Sendable {
         queue.sync {
             filteredValue = 0.0
             filteredHistory.removeAll(keepingCapacity: true)
-            rawHistory.removeAll(keepingCapacity: true)
+            lastUpdateTime = nil
             sampleCount = 0
             lastStepTime = nil
             stepIntervals.removeAll(keepingCapacity: true)
@@ -120,15 +120,14 @@ public final class CadenceDetector: @unchecked Sendable {
 
     private func processSync(_ value: Double) {
         // 1. Low-pass filter: y[n] = α * y[n-1] + (1-α) * x[n]
-        filteredValue = alpha * filteredValue + (1.0 - alpha) * value
+        filteredValue = sampleCount == 0 ? value : alpha * filteredValue + (1.0 - alpha) * value
         filteredHistory.append(filteredValue)
-        rawHistory.append(value)
+        let sampleTime = Double(sampleCount) / samplingRate
         sampleCount += 1
 
         // Enforce history window
         while filteredHistory.count > maxHistorySamples {
             filteredHistory.removeFirst()
-            rawHistory.removeFirst()
         }
 
         // 2. Mean-centre and zero-crossing detection
@@ -136,24 +135,19 @@ public final class CadenceDetector: @unchecked Sendable {
 
         let mean = filteredHistory.reduce(0, +) / Double(filteredHistory.count)
 
-        // Detect upward zero-crossings in recent tail of filtered history
-        // We look at the last few samples to detect new steps
-        let recentCount = min(filteredHistory.count, 8)
-        let startIdx = filteredHistory.count - recentCount
-
-        for i in (startIdx + 1)..<filteredHistory.count {
-            let prev = filteredHistory[i - 1] - mean
-            let curr = filteredHistory[i] - mean
-            if prev < 0 && curr >= 0 {
-                // Upward zero-crossing = step detected
-                let stepTime = Double(sampleCount - (filteredHistory.count - i)) / samplingRate
-                // Prevent double-counting: enforce minimum 0.15s between steps (~400 SPM max)
-                if let last = lastStepTime {
-                    let interval = max(0.15, stepTime - last)
+        // Each upward crossing is considered once, when its newest sample arrives.
+        let previous = filteredHistory[filteredHistory.count - 2] - mean
+        let current = filteredValue - mean
+        if previous < 0, current >= 0, current - previous > 1e-8 {
+            if let last = lastStepTime {
+                let interval = sampleTime - last
+                if interval >= 0.15 {
                     stepIntervals.append(interval)
                     while stepIntervals.count > 60 { stepIntervals.removeFirst() }
+                    lastStepTime = sampleTime
                 }
-                lastStepTime = stepTime
+            } else {
+                lastStepTime = sampleTime
             }
         }
 
@@ -177,6 +171,7 @@ public final class CadenceDetector: @unchecked Sendable {
             let zcCount = SignalProcessing.zeroCrossingSteps(in: smoothValues)
             let windowTime = Double(filteredHistory.count) / samplingRate
             let rawSPM = windowTime > 0 ? Double(zcCount) / windowTime * 60.0 : 0
+            guard rawSPM >= minCadenceSPM else { return }
             cadenceSPM = SignalProcessing.clamp(rawSPM, minCadenceSPM, maxCadenceSPM)
             confidence = max(0.1, min(0.6, Double(zcCount) / 15.0))
         } else {
@@ -190,10 +185,8 @@ public final class CadenceDetector: @unchecked Sendable {
             windowDuration: windowSeconds
         )
 
-        if let current = currentCadence {
-            let interval = sample.timestamp.timeIntervalSince(current.timestamp)
-            guard interval >= 0.5 else { return }
-        }
+        if let lastUpdateTime, sampleTime - lastUpdateTime < 0.5 { return }
+        lastUpdateTime = sampleTime
 
         currentCadence = sample
         onCadenceUpdate?(sample)

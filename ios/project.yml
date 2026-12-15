@@ -100,14 +100,12 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     sources:
-      - path: RunFormCoachAI
-        includes:
-          - "**/*UITests*"
+      - path: RunFormCoachAIUITests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.runformcoachai.uitests
-        INFOPLIST_FILE: RunFormCoachAI/Info.plist
-        GENERATE_INFOPLIST_FILE: "NO"
+        INFOPLIST_FILE: ""
+        GENERATE_INFOPLIST_FILE: "YES"
         TEST_TARGET_NAME: RunFormCoachAI
     dependencies:
       - target: RunFormCoachAI

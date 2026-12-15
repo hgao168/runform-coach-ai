@@ -151,8 +151,8 @@ final class PoseExtractorTests: XCTestCase {
         XCTAssertEqual(SignalProcessing.zeroCrossingSteps(in: [1.0, 2.0, 3.0, 4.0, 5.0]), 0)
     }
 
-    func testZeroCrossingSteps_AllAboveMean_ReturnsZero() {
-        XCTAssertEqual(SignalProcessing.zeroCrossingSteps(in: [5.0, 5.1, 5.5, 5.0, 5.2, 5.0]), 0)
+    func testZeroCrossingSteps_FlatNonzeroSignal_ReturnsZero() {
+        XCTAssertEqual(SignalProcessing.zeroCrossingSteps(in: [5.0, 5.0, 5.0, 5.0, 5.0, 5.0]), 0)
     }
 
     func testZeroCrossingSteps_Sinusoid() {
@@ -160,6 +160,7 @@ final class PoseExtractorTests: XCTestCase {
         let values: [Double] = [0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0, -0.5, 0.0, 0.5, 1.0]
         let crossings = SignalProcessing.zeroCrossingSteps(in: values)
         XCTAssertGreaterThan(crossings, 0)
+        XCTAssertEqual(SignalProcessing.zeroCrossingSteps(in: values.map { $0 + 5.0 }), crossings)
     }
 
     // MARK: - pearsonCorrelation

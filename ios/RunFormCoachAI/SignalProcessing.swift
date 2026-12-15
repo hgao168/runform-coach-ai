@@ -71,7 +71,7 @@ enum SignalProcessing {
 
     /// Count upward zero-crossings of the mean-centred signal.
     static func zeroCrossingSteps(in values: [Double]) -> Int {
-        guard values.count > 4 else { return 0 }
+        guard values.count >= 6 else { return 0 }
         let mean = values.reduce(0, +) / Double(values.count)
         var crossings = 0
         for i in 1..<values.count where values[i - 1] < mean && values[i] >= mean {

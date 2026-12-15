@@ -29,37 +29,31 @@ final class CoreMotionPipelineTests: XCTestCase {
         }
     }
 
-    /// Generate an array of SensorFrame simulating running or walking.
-    /// - Parameters:
-    ///   - spm: Cadence in steps per minute.
-    ///   - sampleCount: Number of frames.
-    ///   - verticalAmplitude: Peak vertical acceleration variation (g). Running ~0.5–0.8, walking ~0.3–0.5.
-    ///   - leanDeg: Trunk lean angle in degrees (positive = forward).
-    ///   - pitchAmplitude: Gyro pitch rate amplitude for GCT simulation.
+    /// Simulate accelerometer frames in g, with a sinusoidal vertical displacement.
     private func generateSensorFrames(
         spm: Double,
         sampleCount: Int,
-        verticalAmplitude: Double = 0.6,
+        verticalOscillationCm: Double = 8.0,
         leanDeg: Double = 5.0,
         pitchAmplitude: Double = 1.5
     ) -> [SensorFrame] {
-        let frequency = spm / 60.0
+        let angularFrequency = 2.0 * .pi * spm / 60.0
+        let accelerationAmplitude = (verticalOscillationCm / 100.0) * pow(angularFrequency, 2) / 9.81
         let leanRad = leanDeg * .pi / 180.0
-        // accelY ≈ g*sin(lean), accelZ ≈ -g*cos(lean) + vertical oscillation
-        let accelYBase = 9.81 * sin(leanRad)
-        let accelZBase = -9.81 * cos(leanRad)
+        let gravityY = sin(leanRad)
+        let gravityZ = -cos(leanRad)
+        let stationaryFrames = 30
 
         return (0..<sampleCount).map { i in
-            let t = Double(i) / 60.0
-            let osc = verticalAmplitude * sin(2.0 * .pi * frequency * t)
-            // Gyro pitch spikes at foot strike (zero-crossings of vertical accel)
-            let gyroX = abs(sin(2.0 * .pi * frequency * t)) > 0.85
-                ? pitchAmplitude * 0.8 : 0.0
+            let phase = angularFrequency * Double(i - stationaryFrames) / 60.0
+            let moving = i >= stationaryFrames
+            let verticalAcceleration = moving ? -accelerationAmplitude * cos(phase) : 0
+            let gyroX = moving && abs(sin(phase)) > 0.85 ? pitchAmplitude * 0.8 : 0
             return SensorFrame(
                 timestamp: Double(i) / 60.0,
                 accelerationX: 0.0,
-                accelerationY: accelYBase,
-                accelerationZ: accelZBase + osc,
+                accelerationY: gravityY,
+                accelerationZ: gravityZ + verticalAcceleration,
                 rotationRateX: gyroX,
                 rotationRateY: 0.0,
                 rotationRateZ: 0.0
@@ -126,9 +120,11 @@ final class CoreMotionPipelineTests: XCTestCase {
         let detector = CadenceDetector()
         detector.samplingRate = 60
 
-        // Feed some data first, then reset
-        let signal = generateCadenceSignal(spm: 180, sampleCount: 60, amplitude: 0.3)
+        let estimateReady = XCTestExpectation(description: "Cadence produced before reset")
+        detector.onCadenceUpdate = { _ in estimateReady.fulfill() }
+        let signal = generateCadenceSignal(spm: 180, sampleCount: 360, amplitude: 0.3)
         detector.processBatch(signal)
+        wait(for: [estimateReady], timeout: 3.0)
 
         // reset() is sync so cadence should be nil immediately after
         detector.reset()
@@ -167,7 +163,7 @@ final class CoreMotionPipelineTests: XCTestCase {
     func testGaitAnalyzer_Walking_VerticalOscillationInRange() {
         let analyzer = GaitAnalyzer(windowSeconds: 5.0, samplingRate: 60)
         let frames = generateSensorFrames(spm: 120, sampleCount: 360,
-                                          verticalAmplitude: 0.4, pitchAmplitude: 0.8)
+                                          verticalOscillationCm: 7.0, pitchAmplitude: 0.8)
 
         let expectation = XCTestExpectation(description: "Walking gait snapshot received")
 
@@ -188,7 +184,7 @@ final class CoreMotionPipelineTests: XCTestCase {
     func testGaitAnalyzer_Running_VerticalOscillationInRange() {
         let analyzer = GaitAnalyzer(windowSeconds: 5.0, samplingRate: 60)
         let frames = generateSensorFrames(spm: 170, sampleCount: 360,
-                                          verticalAmplitude: 0.7, pitchAmplitude: 1.8)
+                                          verticalOscillationCm: 9.5, pitchAmplitude: 1.8)
 
         let expectation = XCTestExpectation(description: "Running gait snapshot received")
 
@@ -214,10 +210,11 @@ final class CoreMotionPipelineTests: XCTestCase {
     /// 边界：reset 后 → currentSnapshot=nil
     func testGaitAnalyzer_AfterReset_ReturnsNilSnapshot() {
         let analyzer = GaitAnalyzer(windowSeconds: 5.0, samplingRate: 60)
-        let frames = generateSensorFrames(spm: 150, sampleCount: 120,
-                                          verticalAmplitude: 0.5)
-
+        let snapshotReady = XCTestExpectation(description: "Gait snapshot produced before reset")
+        analyzer.onGaitUpdate = { _ in snapshotReady.fulfill() }
+        let frames = generateSensorFrames(spm: 150, sampleCount: 360)
         analyzer.processBatch(frames)
+        wait(for: [snapshotReady], timeout: 3.0)
         analyzer.reset()
 
         XCTAssertNil(analyzer.currentSnapshot, "Snapshot should be nil after reset")
@@ -225,46 +222,19 @@ final class CoreMotionPipelineTests: XCTestCase {
 
     // MARK: - 3. CoreMotionManager Permission Test
 
-    /// 验证 NSMotionUsageDescription 在 Info.plist 中
-    func testInfoPlist_ContainsMotionUsageDescription() {
-        guard let plistPath = Bundle(for: type(of: self))
-            .path(forResource: "Info", ofType: "plist") else {
-            // Fallback: read the project-level Info.plist
-            let projectPlistPath = URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent("RunFormCoachAI/Info.plist")
-                .path
-
-            guard FileManager.default.fileExists(atPath: projectPlistPath) else {
-                // On WSL/CI: plist may not be accessible; skip gracefully
-                return
-            }
-
-            guard let plist = NSDictionary(contentsOfFile: projectPlistPath) else {
-                XCTFail("Cannot read Info.plist")
-                return
-            }
-
-            XCTAssertNotNil(plist["NSMotionUsageDescription"],
-                            "Info.plist must contain NSMotionUsageDescription key")
-            if let desc = plist["NSMotionUsageDescription"] as? String {
-                XCTAssertFalse(desc.isEmpty,
-                               "NSMotionUsageDescription must not be empty")
-            }
-            return
-        }
-
-        let plist = NSDictionary(contentsOfFile: plistPath)
-        XCTAssertNotNil(plist?["NSMotionUsageDescription"],
-                        "Bundle Info.plist must contain NSMotionUsageDescription key")
+    func testInfoPlist_ContainsMotionUsageDescription() throws {
+        let description = try XCTUnwrap(
+            Bundle.main.object(forInfoDictionaryKey: "NSMotionUsageDescription") as? String
+        )
+        XCTAssertFalse(description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     // MARK: - 4. AudioCoachEngine Tests
 
     /// 低步频 → 触发 "increase cadence" 提示
     func testAudioCoach_LowCadence_TriggersIncreasePrompt() {
-        let coach = AudioCoachEngine(language: "en", minInterval: 1)
+        let coach = AudioCoachEngine(language: "en", minInterval: 5)
+        coach.isMuted = true
         let expectation = XCTestExpectation(description: "Low cadence prompt")
 
         coach.onPromptQueued = { prompt in
@@ -276,15 +246,18 @@ final class CoreMotionPipelineTests: XCTestCase {
 
         let lowCadence = CadenceSample(stepsPerMinute: 140, confidence: 0.8)
         // Target cadence: 170, delta = -30 (< -15 triggers low cadence)
-        coach.evaluate(cadence: lowCadence, gait: nil,
-                       targetCadence: 170, elapsedSeconds: 15)
+        for _ in 0..<5 {
+            coach.evaluate(cadence: lowCadence, gait: nil,
+                           targetCadence: 170, elapsedSeconds: 15)
+        }
 
         wait(for: [expectation], timeout: 2.0)
     }
 
     /// 正常步频 → 不触发提示
     func testAudioCoach_NormalCadence_NoPrompt() {
-        let coach = AudioCoachEngine(language: "en", minInterval: 1)
+        let coach = AudioCoachEngine(language: "en", minInterval: 5)
+        coach.isMuted = true
         let expectation = XCTestExpectation(description: "No prompt for normal cadence")
         expectation.isInverted = true
 
@@ -293,8 +266,10 @@ final class CoreMotionPipelineTests: XCTestCase {
         }
 
         let normalCadence = CadenceSample(stepsPerMinute: 170, confidence: 0.8)
-        coach.evaluate(cadence: normalCadence, gait: nil,
-                       targetCadence: 170, elapsedSeconds: 15)
+        for _ in 0..<5 {
+            coach.evaluate(cadence: normalCadence, gait: nil,
+                           targetCadence: 170, elapsedSeconds: 15)
+        }
 
         wait(for: [expectation], timeout: 2.0)
     }
@@ -302,11 +277,8 @@ final class CoreMotionPipelineTests: XCTestCase {
     /// 最小间隔 15s → 连续触发被抑制
     func testAudioCoach_MinInterval_SuppressesRapidPrompts() {
         let coach = AudioCoachEngine(language: "en", minInterval: 15)
+        coach.isMuted = true
         var promptCount = 0
-
-        coach.onPromptQueued = { _ in
-            promptCount += 1
-        }
 
         let lowCadence = CadenceSample(stepsPerMinute: 140, confidence: 0.8)
 
@@ -316,15 +288,18 @@ final class CoreMotionPipelineTests: XCTestCase {
             promptCount += 1
             if promptCount == 1 { firstExpectation.fulfill() }
         }
-        coach.evaluate(cadence: lowCadence, gait: nil,
-                       targetCadence: 170, elapsedSeconds: 15)
+        for _ in 0..<5 {
+            coach.evaluate(cadence: lowCadence, gait: nil,
+                           targetCadence: 170, elapsedSeconds: 15)
+        }
         wait(for: [firstExpectation], timeout: 2.0)
 
         // Second call immediately: should NOT trigger (minInterval=15s)
         let suppressedExpectation = XCTestExpectation(description: "Suppressed prompt")
         suppressedExpectation.isInverted = true
         coach.onPromptQueued = { _ in
-            if promptCount > 1 { suppressedExpectation.fulfill() }
+            promptCount += 1
+            suppressedExpectation.fulfill()
         }
         coach.evaluate(cadence: lowCadence, gait: nil,
                        targetCadence: 170, elapsedSeconds: 16)
@@ -335,7 +310,8 @@ final class CoreMotionPipelineTests: XCTestCase {
 
     /// 高步频 → 触发 "decrease cadence" 提示
     func testAudioCoach_HighCadence_TriggersDecreasePrompt() {
-        let coach = AudioCoachEngine(language: "en", minInterval: 1)
+        let coach = AudioCoachEngine(language: "en", minInterval: 5)
+        coach.isMuted = true
         let expectation = XCTestExpectation(description: "High cadence prompt")
 
         coach.onPromptQueued = { prompt in
@@ -346,15 +322,18 @@ final class CoreMotionPipelineTests: XCTestCase {
         }
 
         let highCadence = CadenceSample(stepsPerMinute: 200, confidence: 0.8)
-        coach.evaluate(cadence: highCadence, gait: nil,
-                       targetCadence: 170, elapsedSeconds: 15)
+        for _ in 0..<5 {
+            coach.evaluate(cadence: highCadence, gait: nil,
+                           targetCadence: 170, elapsedSeconds: 15)
+        }
 
         wait(for: [expectation], timeout: 2.0)
     }
 
     /// 前 10 秒静默期 → 不触发提示
     func testAudioCoach_EarlySession_SilentPeriod() {
-        let coach = AudioCoachEngine(language: "en", minInterval: 1)
+        let coach = AudioCoachEngine(language: "en", minInterval: 5)
+        coach.isMuted = true
         let expectation = XCTestExpectation(description: "No prompt in first 10s")
         expectation.isInverted = true
 
@@ -363,8 +342,10 @@ final class CoreMotionPipelineTests: XCTestCase {
         }
 
         let lowCadence = CadenceSample(stepsPerMinute: 140, confidence: 0.8)
-        coach.evaluate(cadence: lowCadence, gait: nil,
-                       targetCadence: 170, elapsedSeconds: 3)
+        for _ in 0..<5 {
+            coach.evaluate(cadence: lowCadence, gait: nil,
+                           targetCadence: 170, elapsedSeconds: 3)
+        }
 
         wait(for: [expectation], timeout: 2.0)
     }

@@ -33,6 +33,7 @@ targets:
         GOOGLE_REVERSED_CLIENT_ID: $(GOOGLE_REVERSED_CLIENT_ID)
         NSCameraUsageDescription: Record your running form with live framing guidance for accurate analysis.
         NSPhotoLibraryUsageDescription: Select a short running video for form analysis.
+        NSMotionUsageDescription: RunForm uses motion data to measure running cadence and gait.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
@@ -88,14 +89,12 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     sources:
-      - path: ios/RunFormCoachAI
-        includes:
-          - "**/*UITests*"
+      - path: ios/RunFormCoachAIUITests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.movex.runformcoachai.uitests
-        INFOPLIST_FILE: ios/RunFormCoachAI/Info.plist
-        GENERATE_INFOPLIST_FILE: "NO"
+        INFOPLIST_FILE: ""
+        GENERATE_INFOPLIST_FILE: "YES"
         TEST_TARGET_NAME: RunFormCoachAI
     dependencies:
       - target: RunFormCoachAI

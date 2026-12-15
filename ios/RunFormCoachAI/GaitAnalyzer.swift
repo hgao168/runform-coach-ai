@@ -47,7 +47,7 @@ public final class GaitAnalyzer: @unchecked Sendable {
     private var gyroXHistory: [Double] = []        // pitch rate (for GCT)
     private var timestamps: [TimeInterval] = []
     private var frameCount: Int = 0
-    private var lastSnapshotTime: Date?
+    private var lastSnapshotTime: TimeInterval?
 
     // Integration state for vertical oscillation
     private var velocityZ: Double = 0.0
@@ -135,7 +135,9 @@ public final class GaitAnalyzer: @unchecked Sendable {
 
         // Update gravity baseline with slow exponential smoothing
         let alphaGrav = 0.95  // slow adaptation
-        gravityBaseline = alphaGrav * gravityBaseline + (1.0 - alphaGrav) * frame.accelerationZ
+        gravityBaseline = frameCount == 1
+            ? frame.accelerationZ
+            : alphaGrav * gravityBaseline + (1.0 - alphaGrav) * frame.accelerationZ
 
         // Remove gravity → dynamic vertical acceleration
         let dynamicAccelZ = frame.accelerationZ - gravityBaseline
@@ -195,12 +197,10 @@ public final class GaitAnalyzer: @unchecked Sendable {
         // 0.9995 per frame at 60 Hz ≈ 3% decay per second — smooth and imperceptible.
         velocityZ *= 0.9995
 
-        // Emit snapshot (throttled: at most every 1.0s)
-        let now = Date()
-        if let last = lastSnapshotTime, now.timeIntervalSince(last) < 1.0 {
-            return
-        }
-        lastSnapshotTime = now
+        // Wait for a complete window, then emit at most once per second of sensor data.
+        guard positionZHistory.count >= maxHistorySamples else { return }
+        if let last = lastSnapshotTime, frame.timestamp - last < 1.0 { return }
+        lastSnapshotTime = frame.timestamp
 
         let cadenceForSnapshot: Double = latestCadenceSPM
 
@@ -209,7 +209,7 @@ public final class GaitAnalyzer: @unchecked Sendable {
             groundContactTimeMs: gctEstimate,
             trunkLeanDegrees: trunkLeanDeg,
             cadenceSPM: cadenceForSnapshot,
-            timestamp: now
+            timestamp: Date()
         )
         currentSnapshot = snapshot
         onGaitUpdate?(snapshot)
