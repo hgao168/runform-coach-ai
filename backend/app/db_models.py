@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
+from typing import Any
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -231,3 +232,16 @@ class CoachStudent(Base):
 
     coach_user: Mapped[User] = relationship(back_populates="coach_students_as_coach", foreign_keys=[coach_id])
     student_user: Mapped[User] = relationship(back_populates="coach_students_as_student", foreign_keys=[student_id])
+
+
+class AccountRecord(Base):
+    __tablename__ = "account_records"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True,
+    )
+    collection: Mapped[str] = mapped_column(String(16), primary_key=True)
+    record_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    revision: Mapped[int]
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    fields: Mapped[dict[str, Any] | None] = mapped_column(JSON)

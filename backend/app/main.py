@@ -26,6 +26,7 @@ from slowapi.util import get_remote_address
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
+from .account_records import router_for
 from .analyzer import analyze_from_metrics, analyze_running_video, generate_plan
 from .athletes import compare_with_athlete, get_all_athletes
 from .db import check_database, ensure_auth_columns, get_db_session
@@ -322,6 +323,9 @@ def require_principal(authorization: str | None = Header(None, alias="Authorizat
         if session.scalar(select(User.id).where(User.ios_user_id == ios_user_id)) is None:
             raise HTTPException(status_code=401, detail="Account no longer exists.")
     return ios_user_id
+
+
+app.include_router(router_for(require_principal))
 
 
 @app.get("/profile", response_model=ProfileResponse)
