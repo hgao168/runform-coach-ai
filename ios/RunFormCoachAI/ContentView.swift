@@ -14,7 +14,7 @@ struct ContentView: View {
     @State private var statusMessage: String?
     @State private var videoMode: VideoMode = .side
     @State private var selectedTab = 0
-    @EnvironmentObject private var accountSyncStore: AppStore
+    @State private var confirmsSyncReapply = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -39,15 +39,31 @@ struct ContentView: View {
                 .tag(4)
         }
         .onChange(of: selectedTab) { tab in
-            if tab == 1 || tab == 3 { accountSyncStore.refreshAccountRecords() }
+            if tab == 1 || tab == 3 { appStore.refreshAccountRecords() }
         }
         .safeAreaInset(edge: .top) {
-            if (selectedTab == 1 || selectedTab == 3) && accountSyncStore.savedDataSyncFailed {
-                Button("Could not sync history or plans. Retry") {
-                    accountSyncStore.refreshAccountRecords()
+            if (selectedTab == 1 || selectedTab == 3) && appStore.savedDataSyncFailed {
+                Button {
+                    if appStore.savedDataSyncConflict {
+                        confirmsSyncReapply = true
+                    } else {
+                        appStore.refreshAccountRecords()
+                    }
+                } label: {
+                    if appStore.savedDataSyncConflict {
+                        Text("Review sync conflict")
+                    } else {
+                        Text("Could not sync history or plans. Retry")
+                    }
                 }
                 .accessibilityIdentifier("saved_data_sync_retry")
             }
+        }
+        .alert("Review sync conflict", isPresented: $confirmsSyncReapply) {
+            Button("Apply device changes") { appStore.reapplyAccountRecordConflicts() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Another device edited the same record. Apply this device’s changes to that record?")
         }
         .tint(AppTheme.mint)
         .preferredColorScheme(.dark)

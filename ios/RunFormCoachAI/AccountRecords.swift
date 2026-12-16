@@ -7,7 +7,7 @@ enum RecordCollection: String, CaseIterable {
     case manualPlan = "manual-plan"
 }
 
-struct AccountRecordFields: Codable {
+struct AccountRecordFields: Codable, Equatable {
     var result: AnalysisResponse?
     var videoFilename: String?
     var feedback: AnalysisFeedback?
@@ -41,6 +41,19 @@ struct AccountRecordFields: Codable {
             planType: item.plan.marathonPlan != nil ? "marathon" : item.plan.racePlan != nil ? "race" : "weekly",
             workoutLogs: item.workoutLogs
         )
+    }
+
+    func conflicts(with remote: Self, baseline: Self) -> Bool {
+        (result != nil && baseline.result != remote.result) ||
+        (videoFilename != nil && baseline.videoFilename != remote.videoFilename) ||
+        (feedback != nil && baseline.feedback != remote.feedback) ||
+        (plan != nil && baseline.plan != remote.plan) ||
+        (target != nil && baseline.target != remote.target) ||
+        (weeklyKm != nil && baseline.weeklyKm != remote.weeklyKm) ||
+        (planType != nil && baseline.planType != remote.planType) ||
+        (workoutLogs != nil && baseline.workoutLogs != remote.workoutLogs) ||
+        (planId != nil && baseline.planId != remote.planId) ||
+        (manualPlan != nil && baseline.manualPlan != remote.manualPlan)
     }
 
     func merged(with changes: Self) -> Self {
@@ -107,6 +120,28 @@ struct PendingAccountRecord: Codable {
 struct AccountRecordCacheItem: Codable {
     var revision = 0
     var pending: PendingAccountRecord?
+    var baseline: AccountRecordFields?
+    var conflicted: Bool?
+
+    mutating func receiveRemote(_ remote: AccountRecordVersion) {
+        guard remote.revision > revision, let pending else { return }
+        if let changes = pending.fields, let existing = baseline, let fields = remote.fields {
+            conflicted = changes.conflicts(with: fields, baseline: existing)
+        } else {
+            conflicted = true
+        }
+        revision = remote.revision
+        baseline = remote.fields
+        if conflicted == false {
+            self.pending = pending.afterAcknowledging(revision: remote.revision)
+        }
+    }
+
+    mutating func reapplyConflict() {
+        guard conflicted == true else { return }
+        pending = pending?.afterAcknowledging(revision: revision)
+        conflicted = false
+    }
 }
 
 extension APIClient {

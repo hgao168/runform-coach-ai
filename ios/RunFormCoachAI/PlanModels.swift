@@ -254,6 +254,44 @@ struct RacePlanBlock: Codable, Equatable {
     }
 }
 
+// Android archives created before account sync omit these display-only fields.
+extension MarathonPlanWeek {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        week = try c.decode(Int.self, forKey: .week)
+        phase = try c.decode(String.self, forKey: .phase)
+        targetKm = try c.decode(Double.self, forKey: .targetKm)
+        longRunKm = try c.decode(Double.self, forKey: .longRunKm)
+        keyWorkout = try c.decodeIfPresent(String.self, forKey: .keyWorkout) ?? ""
+        terrainFocus = try c.decodeIfPresent(String.self, forKey: .terrainFocus) ?? ""
+        workouts = try c.decode([PlannedWorkout].self, forKey: .workouts)
+    }
+}
+
+extension MarathonPlanBlock {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        race = try c.decode(String.self, forKey: .race)
+        totalWeeks = try c.decode(Int.self, forKey: .totalWeeks)
+        planProfile = try c.decode(String.self, forKey: .planProfile)
+        courseProfile = try c.decodeIfPresent(String.self, forKey: .courseProfile) ?? ""
+        elevationNote = try c.decodeIfPresent(String.self, forKey: .elevationNote) ?? ""
+        weeks = try c.decode([MarathonPlanWeek].self, forKey: .weeks)
+    }
+}
+
+extension RacePlanWeek {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        week = try c.decode(Int.self, forKey: .week)
+        phase = try c.decode(String.self, forKey: .phase)
+        targetKm = try c.decode(Double.self, forKey: .targetKm)
+        longRunKm = try c.decode(Double.self, forKey: .longRunKm)
+        keyWorkout = try c.decodeIfPresent(String.self, forKey: .keyWorkout) ?? ""
+        workouts = try c.decode([PlannedWorkout].self, forKey: .workouts)
+    }
+}
+
 // MARK: - Workout logging & saved plans
 
 enum WorkoutStatus: String, Codable, CaseIterable, Identifiable {

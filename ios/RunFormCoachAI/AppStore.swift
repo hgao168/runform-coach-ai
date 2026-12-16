@@ -45,6 +45,7 @@ final class AppStore: ObservableObject {
     }
 
     @Published private(set) var savedDataSyncFailed = false
+    @Published private(set) var savedDataSyncConflict = false
     private var recordSession = UUID()
     private var syncingRecords = false
     private var refreshRecordsAgain = false
@@ -456,6 +457,7 @@ final class AppStore: ObservableObject {
         syncingRecords = false
         refreshRecordsAgain = false
         savedDataSyncFailed = false
+        savedDataSyncConflict = false
         accountRecords = [:]
         accessToken = nil
         currentUser = nil
@@ -574,7 +576,8 @@ extension AppStore {
                         }
                     }
                     guard session == recordSession else { return }
-                    savedDataSyncFailed = conflict
+                    savedDataSyncConflict = accountRecords.values.contains { $0.conflicted == true }
+                    savedDataSyncFailed = conflict || savedDataSyncConflict
                 } while refreshRecordsAgain
             } catch {
                 if session == recordSession && !(error is CancellationError) {
@@ -584,11 +587,20 @@ extension AppStore {
         }
     }
 
+    func reapplyAccountRecordConflicts() {
+        for key in Array(accountRecords.keys) {
+            accountRecords[key]?.reapplyConflict()
+        }
+        persistRecordCache()
+        refreshAccountRecords()
+    }
+
     private func startAccountRecordSync() {
         recordSession = UUID()
         syncingRecords = false
         refreshRecordsAgain = false
         savedDataSyncFailed = false
+        savedDataSyncConflict = false
         let stored = UserDefaults.standard.data(forKey: accountKey(recordCacheKey))
         accountRecords = stored.flatMap { try? decoder.decode([String: AccountRecordCacheItem].self, from: $0) } ?? [:]
         refreshAccountRecords()
@@ -636,7 +648,7 @@ extension AppStore {
         let combined = fields.map { item.pending?.fields?.merged(with: $0) ?? $0 }
         item.pending = PendingAccountRecord(
             id: UUID(),
-            expectedRevision: item.revision,
+            expectedRevision: item.pending?.expectedRevision ?? item.revision,
             createdAt: Int64((date.timeIntervalSince1970 * 1_000).rounded()),
             fields: combined,
             delete: fields == nil,
@@ -653,7 +665,9 @@ extension AppStore {
         session: UUID
     ) async throws -> Bool {
         let prefix = collection.rawValue + "/"
-        let keys = accountRecords.keys.filter { $0.hasPrefix(prefix) && accountRecords[$0]?.pending != nil }.sorted()
+        let keys = accountRecords.keys.filter {
+            $0.hasPrefix(prefix) && accountRecords[$0]?.pending != nil && accountRecords[$0]?.conflicted != true
+        }.sorted()
         var conflict = false
 
         for key in keys {
@@ -665,6 +679,8 @@ extension AppStore {
                 try requireRecordsSession(account: account, token: token, session: session)
                 var item = accountRecords[key] ?? AccountRecordCacheItem()
                 item.revision = response.revision
+                item.baseline = response.fields
+                item.conflicted = false
                 if item.pending?.id == pending.id {
                     item.pending = nil
                     applyAccountRecord(response, for: collection)
@@ -695,7 +711,9 @@ extension AppStore {
                 let finalDeletion = record.fields == nil && (collection == .history || collection == .plan)
                 if (cached?.pending == nil || finalDeletion) && (cached?.revision ?? 0) <= record.revision {
                     applyAccountRecord(record, for: collection)
-                    accountRecords[key] = AccountRecordCacheItem(revision: record.revision)
+                    accountRecords[key] = AccountRecordCacheItem(revision: record.revision, baseline: record.fields)
+                } else {
+                    accountRecords[key]?.receiveRemote(record)
                 }
             }
             persistRecordCache()
