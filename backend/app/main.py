@@ -1,18 +1,18 @@
 import asyncio
-import smtplib
-import os
-import json
 import base64
 import binascii
-import random
-import string
-import hmac
 import hashlib
-import secrets
-import logging
+import hmac
 import html
-from email.message import EmailMessage
+import json
+import logging
+import os
+import random
+import secrets
+import smtplib
+import string
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from functools import wraps
 from urllib.parse import urlencode
 
@@ -30,11 +30,24 @@ from .account_records import router_for
 from .analyzer import analyze_from_metrics, analyze_running_video, generate_plan
 from .athletes import compare_with_athlete, get_all_athletes
 from .db import check_database, ensure_auth_columns, get_db_session
-from .db_models import InviteCode, ChallengeParticipant, CoachCode, CoachStudent, OAuthConnection, RunSession, StravaRun, StravaWeeklyStat, User, _MAX_INVITE_CODES_PER_USER, _FOURTEEN_DAY_CHALLENGE_ID
+from .db_models import (
+    _FOURTEEN_DAY_CHALLENGE_ID,
+    _MAX_INVITE_CODES_PER_USER,
+    ChallengeParticipant,
+    CoachCode,
+    CoachStudent,
+    InviteCode,
+    OAuthConnection,
+    RunSession,
+    StravaRun,
+    StravaWeeklyStat,
+    User,
+)
 from .schemas import (
-    AnalyzeProfileContext,
     AnalysisResponse,
+    AnalyzeProfileContext,
     AthleteListItem,
+    AuthResponse,
     ChallengeCheckInRequest,
     ChallengeCheckInResponse,
     ChallengeInfo,
@@ -57,30 +70,28 @@ from .schemas import (
     FeedbackSubmitRequest,
     FeedbackSubmitResponse,
     GoogleAuthRequest,
-    GoogleLinkRequest,
     GoogleCallbackRequest,
-    AuthResponse,
-    RegisterRequest,
-    LoginRequest,
-    PasswordResetRequest,
-    PasswordResetRequestResponse,
-    PasswordResetConfirmRequest,
-    PasswordResetConfirmResponse,
-    ResendVerificationRequest,
-    ResendVerificationResponse,
-    UserResponse,
+    GoogleLinkRequest,
     InviteCodeGenerateRequest,
     InviteCodeGenerateResponse,
     InviteRedeemRequest,
     InviteRedeemResponse,
-    InviteStatusRedeemedUser,
     InviteStatusCodeItem,
+    InviteStatusRedeemedUser,
     InviteStatusResponse,
+    LoginRequest,
     NotificationItem,
+    PasswordResetConfirmRequest,
+    PasswordResetConfirmResponse,
+    PasswordResetRequest,
+    PasswordResetRequestResponse,
     PoseMetricsInput,
     ProfileResponse,
     ProfileSaveRequest,
     ProfileSaveResponse,
+    RegisterRequest,
+    ResendVerificationRequest,
+    ResendVerificationResponse,
     RunSessionCreate,
     RunSessionResponse,
     SessionCompareRequest,
@@ -97,23 +108,24 @@ from .schemas import (
     StravaSyncResponse,
     TrainingPlanInput,
     TrainingPlanResponse,
+    UserResponse,
     WeeklyInsightBadge,
     WeeklyInsightMetric,
     WeeklyInsightResponse,
 )
-from .strava_sync import sync_strava_runs_for_user
-from .strava_summary import build_strava_summary
 from .strava_oauth import (
     StravaOAuthConfigError,
     StravaOAuthError,
     build_authorize_url,
-    decrypt_secret,
     deauthorize_access_token,
+    decrypt_secret,
     exchange_code_for_token,
     get_strava_connection,
     upsert_strava_connection,
     verify_state_payload,
 )
+from .strava_summary import build_strava_summary
+from .strava_sync import sync_strava_runs_for_user
 
 ENVIRONMENT = os.getenv("ENVIRONMENT", "production")
 API_KEY = os.getenv("API_KEY", "")
