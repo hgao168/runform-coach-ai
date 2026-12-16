@@ -30,7 +30,7 @@ struct TrainingPlanResultView: View {
                     .foregroundStyle(AppTheme.mint)
                 if let start = marathonPlan.startDate.flatMap(MarathonDay.init(iso:)),
                    let race = marathonPlan.raceDate.flatMap(MarathonDay.init(iso:)) {
-                    Text("(start.display) – (race.display)")
+                    Text(MarathonCalendar.displayRange(start, race))
                         .font(.subheadline)
                         .foregroundStyle(.white)
                 }

@@ -79,6 +79,10 @@ enum MarathonCalendar {
     static let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     static let raceDistanceKm = 42.195
 
+    static func displayRange(_ start: MarathonDay, _ end: MarathonDay) -> String {
+        start.display + " – " + end.display
+    }
+
     static func suggestedStart(race: MarathonDay, weeks: Int) -> MarathonDay {
         race.monday.adding(-7 * (weeks - 1))
     }
@@ -141,8 +145,8 @@ enum MarathonCalendar {
                     )
                 )
                 week.phase = "Taper"
-                week.keyWorkout = ""
             }
+            if last.days(until: race) <= 6 { week.keyWorkout = "" }
             week.workouts.sort { ($0.scheduledDate ?? "") < ($1.scheduledDate ?? "") }
             week.targetKm = week.workouts.compactMap(\.distanceKm).reduce(0, +)
             week.longRunKm = week.workouts

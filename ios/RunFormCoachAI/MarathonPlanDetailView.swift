@@ -62,7 +62,7 @@ struct MarathonPlanDetailView: View {
                                     .foregroundStyle(AppTheme.mint)
                                 if let start = planBlock.startDate.flatMap(MarathonDay.init(iso:)),
                                    let race = planBlock.raceDate.flatMap(MarathonDay.init(iso:)) {
-                                    Text("(start.display) – (race.display)")
+                                    Text(MarathonCalendar.displayRange(start, race))
                                         .font(.subheadline)
                                         .foregroundStyle(.white)
                                 }
@@ -112,7 +112,7 @@ struct MarathonPlanDetailView: View {
                                             }
                                             if let first = week.startDate.flatMap(MarathonDay.init(iso:)),
                                                let last = week.endDate.flatMap(MarathonDay.init(iso:)) {
-                                                Text("(first.display) – (last.display)")
+                                                Text(MarathonCalendar.displayRange(first, last))
                                                     .font(.caption)
                                                     .foregroundStyle(.white.opacity(0.72))
                                             }

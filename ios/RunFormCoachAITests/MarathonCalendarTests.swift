@@ -13,6 +13,13 @@ final class MarathonCalendarTests: XCTestCase {
         XCTAssertFalse(MarathonMajor.capeTown.hasKnownCourse)
     }
 
+    func testRangeIncludesBothFormattedCalendarDates() throws {
+        let start = try XCTUnwrap(MarathonDay(iso: "2027-03-10"))
+        let race = try XCTUnwrap(MarathonMajor.london.presetDate)
+        XCTAssertEqual(MarathonCalendar.displayRange(start, race), start.display + " – " + race.display)
+        XCTAssertNotEqual(start.display, race.display)
+    }
+
     func testSchedulesMondayRaceAndRoundTripsDatedAccountPlan() throws {
         let start = try XCTUnwrap(MarathonDay(iso: "2027-04-07"))
         let race = try XCTUnwrap(MarathonMajor.boston.presetDate)
