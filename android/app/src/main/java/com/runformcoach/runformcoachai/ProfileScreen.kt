@@ -32,6 +32,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,28 +58,73 @@ import kotlin.math.roundToInt
 fun profileScreen(vm: AppViewModel) {
     val context = LocalContext.current
     val profile = vm.profile
-    var firstName by rememberSaveable { mutableStateOf(profile.firstName) }
-    var lastName by rememberSaveable { mutableStateOf(profile.lastName) }
-    var nickname by rememberSaveable { mutableStateOf(profile.nickname) }
-    var level by rememberSaveable { mutableStateOf(profile.level) }
+    val account = vm.currentAccountId
+    var baseline by remember(account) { mutableStateOf(profile) }
+    var previousSaveState by remember(account) { mutableStateOf(vm.profileSaveState) }
+    var submittedDraft by remember(account) { mutableStateOf<TesterProfile?>(null) }
+    var firstName by rememberSaveable(account) { mutableStateOf(profile.firstName) }
+    var lastName by rememberSaveable(account) { mutableStateOf(profile.lastName) }
+    var nickname by rememberSaveable(account) { mutableStateOf(profile.nickname) }
+    var level by rememberSaveable(account) { mutableStateOf(profile.level) }
     var levelDropdownOpen by remember { mutableStateOf(false) }
-    var target by rememberSaveable { mutableStateOf(profile.target) }
+    var target by rememberSaveable(account) { mutableStateOf(profile.target) }
     var targetDropdownOpen by remember { mutableStateOf(false) }
-    var weeklyKm by rememberSaveable { mutableStateOf(profile.weeklyMileageKm.toFloat()) }
-    var selectedRunDays by rememberSaveable(profile.selectedRunDays) { mutableStateOf(resolvedRunDays(profile)) }
-    var heightCm by rememberSaveable { mutableStateOf(profile.heightCm.toFloat()) }
-    var weightKg by rememberSaveable { mutableStateOf(profile.weightKg.toFloat()) }
-    var exerciseHours by rememberSaveable { mutableStateOf(profile.weeklyExerciseHours.toFloat()) }
-    var injuryNote by rememberSaveable { mutableStateOf(profile.injuryNote) }
-    var saved by remember { mutableStateOf(false) }
+    var weeklyKm by rememberSaveable(account) { mutableStateOf(profile.weeklyMileageKm.toFloat()) }
+    var selectedRunDays by rememberSaveable(account) { mutableStateOf(resolvedRunDays(profile)) }
+    var heightCm by rememberSaveable(account) { mutableStateOf(profile.heightCm.toFloat()) }
+    var weightKg by rememberSaveable(account) { mutableStateOf(profile.weightKg.toFloat()) }
+    var exerciseHours by rememberSaveable(account) { mutableStateOf(profile.weeklyExerciseHours.toFloat()) }
+    var injuryNote by rememberSaveable(account) { mutableStateOf(profile.injuryNote) }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     // ── RF-208: Gear & Fit fields ─────────────────────────────────────────
-    var shoeSizeEU by rememberSaveable { mutableStateOf(profile.shoeSizeEU) }
+    var shoeSizeEU by rememberSaveable(account) { mutableStateOf(profile.shoeSizeEU) }
     var shoeSizeUnit by rememberSaveable { mutableStateOf("EU") } // EU / US / UK
-    var legLengthCm by rememberSaveable { mutableStateOf(profile.legLengthCm.toFloat()) }
-    var shoeBrand by rememberSaveable { mutableStateOf(profile.shoeBrand) }
-    var shoeModel by rememberSaveable { mutableStateOf(profile.shoeModel) }
+    var legLengthCm by rememberSaveable(account) { mutableStateOf(profile.legLengthCm.toFloat()) }
+    var shoeBrand by rememberSaveable(account) { mutableStateOf(profile.shoeBrand) }
+    var shoeModel by rememberSaveable(account) { mutableStateOf(profile.shoeModel) }
+
+    fun draft() =
+        baseline.copy(
+            firstName = firstName,
+            lastName = lastName,
+            nickname = nickname,
+            level = level,
+            weeklyMileageKm = weeklyKm.toDouble(),
+            runningDaysPerWeek = selectedRunDays.size,
+            selectedRunDays = RUN_DAY_KEYS.filter { it in selectedRunDays },
+            heightCm = heightCm.toDouble(),
+            weightKg = weightKg.toDouble(),
+            target = target,
+            injuryNote = injuryNote,
+            weeklyExerciseHours = exerciseHours.toDouble(),
+        )
+
+    fun displayedBaseline() =
+        baseline.copy(
+            runningDaysPerWeek = resolvedRunDays(baseline).size,
+            selectedRunDays = RUN_DAY_KEYS.filter { it in resolvedRunDays(baseline) },
+        )
+
+    LaunchedEffect(account) { vm.refreshProfile() }
+    LaunchedEffect(profile, vm.profileSaveState) {
+        val confirmed = vm.profileSaveState == ProfileSaveState.Saved && previousSaveState != ProfileSaveState.Saved
+        val old = if (confirmed) submittedDraft ?: baseline else baseline
+        previousSaveState = vm.profileSaveState
+        if (firstName == old.firstName) firstName = profile.firstName
+        if (lastName == old.lastName) lastName = profile.lastName
+        if (nickname == old.nickname) nickname = profile.nickname
+        if (level == old.level) level = profile.level
+        if (target == old.target) target = profile.target
+        if (injuryNote == old.injuryNote) injuryNote = profile.injuryNote
+        if (weeklyKm == old.weeklyMileageKm.toFloat()) weeklyKm = profile.weeklyMileageKm.toFloat()
+        if (heightCm == old.heightCm.toFloat()) heightCm = profile.heightCm.toFloat()
+        if (weightKg == old.weightKg.toFloat()) weightKg = profile.weightKg.toFloat()
+        if (exerciseHours == old.weeklyExerciseHours.toFloat()) exerciseHours = profile.weeklyExerciseHours.toFloat()
+        if (selectedRunDays == resolvedRunDays(old)) selectedRunDays = resolvedRunDays(profile)
+        baseline = profile
+        if (confirmed) submittedDraft = null
+    }
     val textFieldColors =
         OutlinedTextFieldDefaults.colors(
             focusedBorderColor = AppColors.Mint,
@@ -116,6 +162,8 @@ fun profileScreen(vm: AppViewModel) {
                 },
             )
         }
+
+        item { appUpdateCard() }
 
         // ── Name ──────────────────────────────────────────────────────────────
         item {
@@ -281,25 +329,12 @@ fun profileScreen(vm: AppViewModel) {
         item {
             Button(
                 onClick = {
-                    vm.updateProfile(
-                        TesterProfile(
-                            firstName = firstName,
-                            lastName = lastName,
-                            nickname = nickname,
-                            level = level,
-                            weeklyMileageKm = weeklyKm.toDouble(),
-                            runningDaysPerWeek = selectedRunDays.size,
-                            selectedRunDays = RUN_DAY_KEYS.filter { it in selectedRunDays },
-                            heightCm = heightCm.toDouble(),
-                            weightKg = weightKg.toDouble(),
-                            target = target,
-                            injuryNote = injuryNote,
-                            weeklyExerciseHours = exerciseHours.toDouble(),
-                        ),
-                    )
-                    saved = true
+                    val edited = draft()
+                    submittedDraft = edited
+                    vm.updateProfile(displayedBaseline(), edited)
                 },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                enabled = vm.profileSaveState != ProfileSaveState.Saving,
+                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("profile_save"),
                 shape = RoundedCornerShape(14.dp),
                 colors =
                     ButtonDefaults.buttonColors(
@@ -307,13 +342,22 @@ fun profileScreen(vm: AppViewModel) {
                         contentColor = Color.Black,
                     ),
             ) {
+                val saved =
+                    vm.profileSaveState == ProfileSaveState.Saved &&
+                        SharedProfile.changes("", displayedBaseline(), draft()) == SharedProfile("") &&
+                        displayedBaseline().selectedRunDays == draft().selectedRunDays
                 if (saved) {
                     Icon(Icons.Default.Check, contentDescription = null)
                     Spacer(Modifier.padding(horizontal = 4.dp))
                     Text(stringResource(R.string.saved), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 } else {
-                    Text(stringResource(R.string.save_profile), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    val label =
+                        if (vm.profileSaveState == ProfileSaveState.Saving) R.string.profile_saving else R.string.save_profile
+                    Text(stringResource(label), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
+            }
+            if (vm.profileSaveState == ProfileSaveState.Failed) {
+                Text(stringResource(R.string.profile_sync_failed), color = AppColors.TextSecondary)
             }
             Spacer(Modifier.height(32.dp))
         }

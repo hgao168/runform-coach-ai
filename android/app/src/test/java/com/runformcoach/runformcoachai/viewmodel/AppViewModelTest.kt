@@ -11,10 +11,14 @@ import com.runformcoach.runformcoachai.AuthResponse
 import com.runformcoach.runformcoachai.Exercise
 import com.runformcoach.runformcoachai.Issue
 import com.runformcoach.runformcoachai.Metric
+import com.runformcoach.runformcoachai.ProfileSaveConfirmation
+import com.runformcoach.runformcoachai.ProfileSaveState
 import com.runformcoach.runformcoachai.RunFormApi
+import com.runformcoach.runformcoachai.SharedProfile
 import com.runformcoach.runformcoachai.TesterProfile
 import com.runformcoach.runformcoachai.UserResponse
 import com.runformcoach.runformcoachai.auth.TokenManager
+import com.runformcoach.runformcoachai.data.AccountRecordSync
 import com.runformcoach.runformcoachai.data.AnalysisDao
 import com.runformcoach.runformcoachai.data.AnalysisHistoryEntity
 import com.runformcoach.runformcoachai.data.PlanDao
@@ -72,6 +76,7 @@ class AppViewModelTest {
     private val api: RunFormApi = mockk()
     private val tokenManager: TokenManager = mockk(relaxed = true)
     private val database: RunFormDatabase = mockk()
+    private val records: AccountRecordSync = mockk(relaxed = true)
     private val analysisDao: AnalysisDao = mockk()
     private val profileDao: ProfileDao = mockk()
     private val planDao: PlanDao = mockk()
@@ -85,11 +90,15 @@ class AppViewModelTest {
         every { tokenManager.currentUserId } returns "test-account"
         // DAOs return empty by default
         coEvery { profileDao.getByUser(any()) } returns null
+        coEvery { api.getProfile() } throws java.io.IOException("Offline")
+        coEvery { api.saveProfile(any()) } answers {
+            ProfileSaveConfirmation(saved = true, userId = firstArg<SharedProfile>().userId)
+        }
         coEvery { analysisDao.observeAll(any()) } returns emptyFlow()
         coEvery { analysisDao.countByUser(any()) } returns 0
         every { planDao.observeAll(any()) } returns emptyFlow()
 
-        viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
+        viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao, records)
     }
 
     @AfterEach
@@ -148,7 +157,6 @@ class AppViewModelTest {
                 )
 
             coEvery { api.analyzeVideo(any(), any(), any()) } returns mockResponse
-            coEvery { analysisDao.insert(any()) } returns 1L
             every { database.analysisDao() } returns analysisDao
 
             viewModel.analyzeVideo()
@@ -168,7 +176,6 @@ class AppViewModelTest {
             val languagePart = slot<okhttp3.MultipartBody.Part>()
             coEvery { api.analyzeVideo(any(), any(), capture(languagePart)) } returns
                 AnalysisResponse("良好", 0.8, emptyList(), emptyList(), null)
-            coEvery { analysisDao.insert(any()) } returns 1L
 
             viewModel.analyzeVideo()
             advanceUntilIdle()
@@ -198,7 +205,6 @@ class AppViewModelTest {
                     videoQualityScore = 0.9,
                 )
             coEvery { api.analyzeVideo(any(), any(), any()) } returns response
-            coEvery { analysisDao.insert(any()) } returns 1L
 
             viewModel.analyzeVideo()
             advanceUntilIdle()
@@ -214,7 +220,7 @@ class AppViewModelTest {
                     .name,
             )
             coVerify {
-                analysisDao.insert(
+                records.addHistory(
                     match { entity ->
                         Gson()
                             .fromJson(entity.analysisJson, AnalysisResponse::class.java)
@@ -224,6 +230,7 @@ class AppViewModelTest {
                             .single()
                             .reason == "Reduce vertical bounce"
                     },
+                    any(),
                 )
             }
         }
@@ -317,7 +324,7 @@ class AppViewModelTest {
             coEvery { profileDao.getByUser(any()) } returns null
 
             // Re-create ViewModel so init picks up the flow
-            viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
+            viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao, records)
             advanceUntilIdle()
 
             assertEquals(1, viewModel.history.size)
@@ -328,12 +335,10 @@ class AppViewModelTest {
     @Test
     fun `clearHistory deletes all from DAO`() =
         runTest {
-            coEvery { analysisDao.deleteAll(any()) } just Runs
-
             viewModel.clearHistory()
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { analysisDao.deleteAll("test-account") }
+            coVerify(exactly = 1) { records.clearHistory("test-account") }
         }
 
     // ── Profile tests ──────────────────────────────────────────────────────────
@@ -351,7 +356,7 @@ class AppViewModelTest {
                     weeklyMileageKm = 50.0,
                     selectedRunDays = listOf("Tue", "Thu"),
                 )
-            viewModel.updateProfile(newProfile)
+            viewModel.updateProfile(viewModel.profile, newProfile)
             advanceUntilIdle()
 
             assertEquals("Test Runner", viewModel.profile.displayName)
@@ -359,7 +364,39 @@ class AppViewModelTest {
             assertEquals(50.0, viewModel.profile.weeklyMileageKm, 0.001)
             assertEquals(setOf("Tue", "Thu"), viewModel.planSelectedDays)
 
+            assertEquals(ProfileSaveState.Saved, viewModel.profileSaveState)
             coVerify(exactly = 1) { profileDao.upsert(any()) }
+        }
+
+    @Test
+    fun remoteProfileIsReadWithoutWriteAndFailedEditsCanBeRetried() =
+        runTest {
+            coEvery { api.getProfile() } returns SharedProfile("test-account", firstName = "iOS", weeklyMileageKm = 22.5)
+            coEvery { profileDao.upsert(any()) } just Runs
+            advanceUntilIdle()
+
+            assertEquals("iOS", viewModel.profile.firstName)
+            assertEquals(22.5, viewModel.profile.weeklyMileageKm)
+            coVerify(exactly = 0) { api.saveProfile(any()) }
+
+            val baseline = viewModel.profile
+            val edited = baseline.copy(nickname = "Android")
+            coEvery { api.saveProfile(any()) } throws java.io.IOException("Offline")
+            viewModel.updateProfile(baseline, edited)
+            advanceUntilIdle()
+
+            assertEquals(ProfileSaveState.Failed, viewModel.profileSaveState)
+            assertEquals("", viewModel.profile.nickname)
+
+            val submitted = slot<SharedProfile>()
+            coEvery { api.saveProfile(capture(submitted)) } returns ProfileSaveConfirmation(true, "test-account")
+            viewModel.updateProfile(baseline, edited)
+            advanceUntilIdle()
+
+            assertEquals(ProfileSaveState.Saved, viewModel.profileSaveState)
+            assertEquals("Android", viewModel.profile.nickname)
+            assertEquals("iOS", viewModel.profile.firstName)
+            assertEquals("""{"ios_user_id":"test-account","nickname":"Android"}""", Gson().toJson(submitted.captured))
         }
 
     @Test
@@ -382,7 +419,7 @@ class AppViewModelTest {
             coEvery { profileDao.getByUser(any()) } returns entity
             coEvery { analysisDao.observeAll(any()) } returns emptyFlow()
 
-            viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
+            viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao, records)
             advanceUntilIdle()
 
             assertEquals("Jane", viewModel.profile.firstName)
@@ -396,7 +433,7 @@ class AppViewModelTest {
             coEvery { profileDao.getByUser(any()) } returns null
             coEvery { analysisDao.observeAll(any()) } returns emptyFlow()
 
-            viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao)
+            viewModel = AppViewModel(appContext, api, tokenManager, database, analysisDao, profileDao, planDao, records)
             advanceUntilIdle()
 
             // Default TesterProfile values
@@ -434,7 +471,7 @@ class AppViewModelTest {
             viewModel.analysisState =
                 AnalysisState.Success(AnalysisResponse("private", 0.9, emptyList(), emptyList(), null))
             viewModel.planState = com.runformcoach.runformcoachai.PlanState.Loading
-            viewModel.updateProfile(TesterProfile(firstName = "Private"))
+            viewModel.updateProfile(viewModel.profile, TesterProfile(firstName = "Private"))
 
             viewModel.logout()
             advanceUntilIdle()
@@ -457,7 +494,7 @@ class AppViewModelTest {
             every { tokenManager.currentUserId = any() } answers { activeId = firstArg() }
             coEvery { api.login(any()) } returns AuthResponse("signed-token", UserResponse(id = "second-account"))
             coEvery { profileDao.upsert(any()) } returns Unit
-            viewModel.updateProfile(TesterProfile(firstName = "Private"))
+            viewModel.updateProfile(viewModel.profile, TesterProfile(firstName = "Private"))
             advanceUntilIdle()
 
             viewModel.login("second@example.com", "password")

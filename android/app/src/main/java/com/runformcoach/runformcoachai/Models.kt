@@ -166,6 +166,8 @@ data class MarathonPlan(
     @SerializedName("plan_profile") val planProfile: String,
     @SerializedName("total_weeks") val totalWeeks: Int,
     val weeks: List<MarathonPlanWeek>,
+    @SerializedName("course_profile") val courseProfile: String? = null,
+    @SerializedName("elevation_note") val elevationNote: String? = null,
 )
 
 interface PlanWeek {
@@ -185,6 +187,8 @@ data class MarathonPlanWeek(
     @SerializedName("long_run_km") override val longRunKm: Double,
     override val workouts: List<PlannedWorkout> = emptyList(),
     override val notes: String? = null,
+    @SerializedName("key_workout") val keyWorkout: String? = null,
+    @SerializedName("terrain_focus") val terrainFocus: String? = null,
 ) : PlanWeek
 
 // ── Race Plan Models (5K / 10K / Half Marathon) ──────────────────────────────
@@ -205,6 +209,7 @@ data class RacePlanWeek(
     @SerializedName("long_run_km") override val longRunKm: Double,
     override val workouts: List<PlannedWorkout> = emptyList(),
     override val notes: String? = null,
+    @SerializedName("key_workout") val keyWorkout: String? = null,
 ) : PlanWeek
 
 /** Phase boundary helper (computed locally). */

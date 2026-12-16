@@ -1,13 +1,43 @@
 package com.runformcoach.runformcoachai
 
+import com.runformcoach.runformcoachai.data.AccountRecordChange
+import com.runformcoach.runformcoachai.data.AccountRecordPage
+import com.runformcoach.runformcoachai.data.AccountRecordVersion
 import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Part
+import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface RunFormApi {
+    @GET("account-records/{collection}")
+    suspend fun getAccountRecords(
+        @Header("Authorization") authorization: String,
+        @Path("collection") collection: String,
+        @Query("after") after: String?,
+    ): AccountRecordPage
+
+    @PUT("account-records/{collection}/{recordId}")
+    suspend fun saveAccountRecord(
+        @Header("Authorization") authorization: String,
+        @Path("collection") collection: String,
+        @Path("recordId") recordId: String,
+        @Body change: AccountRecordChange,
+    ): AccountRecordVersion
+
+    @GET("profile")
+    suspend fun getProfile(): SharedProfile
+
+    @PUT("profile")
+    suspend fun saveProfile(
+        @Body profile: SharedProfile,
+    ): ProfileSaveConfirmation
+
     // ── Analysis ───────────────────────────────────────────────────────────────
 
     @Multipart

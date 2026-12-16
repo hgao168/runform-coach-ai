@@ -456,4 +456,13 @@
     <string name="replay_timeline_chart">Tijdlijn</string>
     <string name="replay_coach_prompts">Coach Aanwijzingen</string>
     <string name="replay_time_min_sec">%1$d:%2$02d</string>
+    <string name="profile_app_version">Geïnstalleerde versie %1$s</string>
+    <string name="profile_check_for_updates">Controleren op updates</string>
+    <string name="profile_update_store_unavailable">Google Play kon niet worden geopend.</string>
+    <string name="profile_saving">Opslaan…</string>
+    <string name="profile_sync_failed">Synchroniseren mislukt. Probeer opnieuw op te slaan.</string>
+    <string name="saved_data_sync_retry">Geschiedenis of plannen synchroniseren mislukt. Opnieuw proberen</string>
+    <string name="saved_data_sync_review">Synchronisatieconflict bekijken</string>
+    <string name="saved_data_sync_conflict">Een ander apparaat heeft hetzelfde item gewijzigd. Wijzigingen van dit apparaat toepassen?</string>
+    <string name="saved_data_sync_reapply">Wijzigingen toepassen</string>
 </resources>

@@ -23,6 +23,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -117,6 +118,28 @@ fun appRoot(vm: AppViewModel = hiltViewModel()) {
     }
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var confirmSyncReapply by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 1 || selectedTab == 2) vm.refreshSavedData()
+    }
+    if (confirmSyncReapply) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmSyncReapply = false },
+            title = { Text(stringResource(R.string.saved_data_sync_review)) },
+            text = { Text(stringResource(R.string.saved_data_sync_conflict)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirmSyncReapply = false
+                    vm.reapplySavedDataConflicts()
+                }) { Text(stringResource(R.string.saved_data_sync_reapply)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmSyncReapply = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
 
     appBackground(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
         Scaffold(
@@ -130,7 +153,13 @@ fun appRoot(vm: AppViewModel = hiltViewModel()) {
                         val selected = selectedTab == index
                         val label = stringResource(tab.labelRes)
                         NavigationBarItem(
-                            modifier = if (index == 4) Modifier.testTag("profile_tab") else Modifier,
+                            modifier =
+                                when (index) {
+                                    1 -> Modifier.testTag("history_tab")
+                                    2 -> Modifier.testTag("plan_tab")
+                                    4 -> Modifier.testTag("profile_tab")
+                                    else -> Modifier
+                                },
                             selected = selected,
                             onClick = { selectedTab = index },
                             icon = {

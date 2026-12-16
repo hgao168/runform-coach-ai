@@ -192,7 +192,7 @@ fun analysisResultScreen(
                             )
                             estimates.forEach { (name, estimate) ->
                                 Text(
-                                    text = stringResource(R.string.metric_estimate_format, name, estimate.display()),
+                                    text = stringResource(R.string.metric_estimate_format, analysisMetricName(name), estimate.display()),
                                     color = AppColors.TextSecondary,
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp,
@@ -507,11 +507,12 @@ private fun confidenceRing(
 @Composable
 private fun metricRow(metric: Metric) {
     // P0: Color based on abnormality — normal=green (#00f5a0), abnormal=red (#ff4444)
-    val isAbnormal = metric.status.lowercase() in listOf("critical", "poor", "needs work")
+    val isAbnormal = analysisLabelKey(metric.status) in listOf("critical", "poor", "needs work")
     val metricColor = if (isAbnormal) AppColors.Red else AppColors.Mint
 
     // P1: Injury risk hint mapping
     val injuryHint = injuryRiskHint(metric.name, metric.status)
+    val name = analysisMetricName(metric.name)
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -519,7 +520,13 @@ private fun metricRow(metric: Metric) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(metric.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                name,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${(metric.score * 100).toInt()}%", color = metricColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 statusBadge(metric.status)
@@ -528,7 +535,7 @@ private fun metricRow(metric: Metric) {
         metricBar(progress = metric.score.toFloat(), color = metricColor)
         metricEstimate(metric)?.let { estimate ->
             Text(
-                stringResource(R.string.metric_estimate_format, metric.name, estimate.display()),
+                stringResource(R.string.metric_estimate_format, name, estimate.display()),
                 modifier = Modifier.testTag("analysis_metric_estimate"),
                 color = AppColors.TextSecondary,
                 fontSize = 12.sp,
@@ -556,7 +563,7 @@ private fun injuryRiskHint(
     metricName: String,
     status: String,
 ): String? {
-    if (status.lowercase() in listOf("good", "excellent")) return null
+    if (analysisLabelKey(status) in listOf("good", "excellent")) return null
     val nameLower = metricName.lowercase()
     return when {
         nameLower.contains("cadence") || nameLower.contains("步频") -> "⚠ " + stringResource(R.string.injury_risk_cadence_low)
@@ -610,14 +617,14 @@ internal fun metricBar(
 @Composable
 internal fun statusBadge(status: String) {
     val (bg, fg) =
-        when (status.lowercase()) {
+        when (analysisLabelKey(status)) {
             "good", "excellent" -> AppColors.Mint.copy(alpha = 0.2f) to AppColors.Mint
             "needs work", "fair" -> AppColors.Orange.copy(alpha = 0.2f) to AppColors.Orange
             "critical", "poor" -> AppColors.Red.copy(alpha = 0.2f) to AppColors.Red
             else -> AppColors.Cyan.copy(alpha = 0.2f) to AppColors.Cyan
         }
     Box(modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 8.dp, vertical = 2.dp)) {
-        Text(status, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(analysisMetricStatus(status), color = fg, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 

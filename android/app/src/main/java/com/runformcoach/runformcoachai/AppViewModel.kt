@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.runformcoach.runformcoachai.auth.TokenManager
+import com.runformcoach.runformcoachai.data.AccountRecordSync
 import com.runformcoach.runformcoachai.data.AnalysisDao
 import com.runformcoach.runformcoachai.data.AnalysisHistoryEntity
 import com.runformcoach.runformcoachai.data.MigrationHelper
@@ -32,6 +33,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.File
@@ -90,6 +93,8 @@ sealed class ForgotPasswordState {
     ) : ForgotPasswordState()
 }
 
+enum class ProfileSaveState { Idle, Saving, Saved, Failed }
+
 @HiltViewModel
 class AppViewModel
     @Inject
@@ -101,8 +106,15 @@ class AppViewModel
         private val analysisDao: AnalysisDao,
         private val profileDao: ProfileDao,
         private val planDao: PlanDao,
+        private val records: AccountRecordSync,
     ) : ViewModel() {
         private val gson = Gson()
+        var savedDataSyncFailed by mutableStateOf(false)
+            private set
+        var savedDataSyncConflict by mutableStateOf(false)
+            private set
+        private var refreshingSavedData = false
+        private var refreshSavedDataAgain = false
         private var accountJob = SupervisorJob(viewModelScope.coroutineContext[Job])
         private var accountScope = CoroutineScope(viewModelScope.coroutineContext + accountJob)
 
@@ -133,6 +145,11 @@ class AppViewModel
         // ── Profile Tab ───────────────────────────────────────────────────────────
 
         var profile by mutableStateOf(TesterProfile())
+            private set
+
+        private val profileSync = Mutex()
+
+        var profileSaveState by mutableStateOf(ProfileSaveState.Idle)
             private set
 
         var planSelectedDays by mutableStateOf(DEFAULT_RUN_DAYS)
@@ -175,6 +192,7 @@ class AppViewModel
 
         fun backToMainPlan() {
             planSubScreen = "main"
+            refreshSavedData()
         }
 
         /** Currently editing week index (0-based) for editplanScreen */
@@ -208,6 +226,7 @@ class AppViewModel
                     loadProfile()
                     observeHistory()
                     observeSavedPlans()
+                    refreshSavedData()
                 }
             }
         }
@@ -220,13 +239,19 @@ class AppViewModel
                 loadProfile()
                 observeHistory()
                 observeSavedPlans()
+                refreshSavedData()
             }
         }
 
         private fun resetAccountState() {
             history = emptyList()
             savedPlans = emptyList()
+            savedDataSyncFailed = false
+            savedDataSyncConflict = false
+            refreshingSavedData = false
+            refreshSavedDataAgain = false
             profile = TesterProfile()
+            profileSaveState = ProfileSaveState.Idle
             planSelectedDays = DEFAULT_RUN_DAYS
             resetAnalysis()
             captureVideoUri = null
@@ -414,7 +439,7 @@ class AppViewModel
             result: AnalysisResponse,
         ) {
             accountScope.launch(Dispatchers.IO) {
-                analysisDao.insert(
+                records.addHistory(
                     AnalysisHistoryEntity(
                         userId = userId,
                         videoUri = videoUri,
@@ -423,21 +448,17 @@ class AppViewModel
                         confidence = result.confidence,
                         createdAt = System.currentTimeMillis(),
                     ),
+                    filename,
                 )
-                // Trim to max 50 records
-                val count = analysisDao.countByUser(userId)
-                if (count > 50) {
-                    // Keep newest 50 — delete oldest by collecting all and removing extras
-                    val all = analysisDao.getAll(userId)
-                    all.drop(50).forEach { analysisDao.delete(it) }
-                }
+                withContext(Dispatchers.Main) { refreshSavedData() }
             }
         }
 
         fun clearHistory() {
-            val userId = tokenManager.currentUserId ?: return
+            val userId = currentAccountId ?: return
             accountScope.launch(Dispatchers.IO) {
-                analysisDao.deleteAll(userId)
+                records.clearHistory(userId)
+                withContext(Dispatchers.Main) { refreshSavedData() }
             }
         }
 
@@ -490,6 +511,7 @@ class AppViewModel
                     val plan = api.generatePlan(request)
                     if (!isActive) return@launch
                     planState = PlanState.Success(plan)
+                    persistActivePlan(plan, target, weeklyKm)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     planState = PlanState.Error(e.message ?: "Unknown error")
@@ -499,6 +521,76 @@ class AppViewModel
 
         fun resetPlan() {
             planState = PlanState.Idle
+            val userId = currentAccountId ?: return
+            accountScope.launch {
+                records.clearActive(userId)
+                refreshSavedData()
+            }
+        }
+
+        fun refreshSavedData() {
+            val userId = tokenManager.currentUserId ?: return
+            val token = tokenManager.accessToken ?: return
+            if (refreshingSavedData) {
+                refreshSavedDataAgain = true
+                return
+            }
+            refreshingSavedData = true
+            accountScope.launch {
+                try {
+                    do {
+                        refreshSavedDataAgain = false
+                        val synchronized = withContext(Dispatchers.IO) { records.synchronize(userId, token) }
+                        if (tokenManager.currentUserId != userId) return@launch
+                        savedDataSyncConflict = records.hasConflicts(userId)
+                        savedDataSyncFailed = !synchronized || savedDataSyncConflict
+                        val active = records.currentPlan(userId)
+                        if (active != null && planState != PlanState.Loading && planSubScreen == "main") {
+                            planType = active.planType
+                            planState = PlanState.Success(gson.fromJson(active.planJson, TrainingPlanResponse::class.java))
+                        } else if (active == null &&
+                            planState is PlanState.Success &&
+                            planSubScreen == "main" &&
+                            records.wasActivePlanCleared(userId)
+                        ) {
+                            planState = PlanState.Idle
+                        }
+                    } while (refreshSavedDataAgain)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (tokenManager.currentUserId == userId) savedDataSyncFailed = true
+                } finally {
+                    if (tokenManager.currentUserId == userId) refreshingSavedData = false
+                }
+            }
+        }
+
+        fun reapplySavedDataConflicts() {
+            val userId = currentAccountId ?: return
+            accountScope.launch {
+                records.reapplyConflicts(userId)
+                refreshSavedData()
+            }
+        }
+
+        private fun persistActivePlan(
+            plan: TrainingPlanResponse,
+            target: String,
+            weeklyKm: Double,
+        ) {
+            val userId = currentAccountId ?: return
+            val entity =
+                SavedPlanEntity(
+                    userId = userId,
+                    planJson = gson.toJson(plan),
+                    planType = planType,
+                    createdAt = System.currentTimeMillis(),
+                )
+            accountScope.launch {
+                records.savePlan(entity, target, weeklyKm, makeActive = true)
+                refreshSavedData()
+            }
         }
 
         // ── Saved Plans (Room-backed) ─────────────────────────────────────────────
@@ -514,34 +606,36 @@ class AppViewModel
         }
 
         fun saveCurrentPlan() {
-            val userId = tokenManager.currentUserId ?: return
-            val state = planState
-            if (state !is PlanState.Success) return
-            accountScope.launch(Dispatchers.IO) {
-                planDao.insert(
-                    SavedPlanEntity(
-                        userId = userId,
-                        planJson = gson.toJson(state.plan),
-                        planType = planType,
-                        createdAt = System.currentTimeMillis(),
-                    ),
-                )
+            val state = planState as? PlanState.Success ?: return
+            val userId = currentAccountId ?: return
+            accountScope.launch {
+                val current = records.currentPlan(userId)
+                if (current?.planJson != gson.toJson(state.plan)) {
+                    persistActivePlan(state.plan, profile.target, state.plan.plannedWeeklyKm)
+                } else {
+                    refreshSavedData()
+                }
             }
         }
 
         fun deleteSavedPlan(entity: SavedPlanEntity) {
-            if (entity.userId != tokenManager.currentUserId) return
-            accountScope.launch(Dispatchers.IO) {
-                planDao.delete(entity)
+            if (entity.userId != currentAccountId) return
+            accountScope.launch {
+                records.deletePlan(entity)
+                refreshSavedData()
             }
         }
 
         fun loadSavedPlan(entity: SavedPlanEntity) {
-            if (entity.userId != tokenManager.currentUserId) return
+            if (entity.userId != currentAccountId) return
             runCatching {
-                val plan: TrainingPlanResponse = gson.fromJson(entity.planJson, TrainingPlanResponse::class.java)
+                val plan = gson.fromJson(entity.planJson, TrainingPlanResponse::class.java)
                 planState = PlanState.Success(plan)
                 planType = entity.planType
+                accountScope.launch {
+                    records.activate(entity)
+                    refreshSavedData()
+                }
             }
         }
 
@@ -587,9 +681,8 @@ class AppViewModel
 
                 val json = gson.toJson(updatedPlan)
                 accountScope.launch(Dispatchers.IO) {
-                    planDao.insert(
-                        planEntity.copy(planJson = json, createdAt = System.currentTimeMillis()),
-                    )
+                    records.savePlan(planEntity.copy(planJson = json), makeActive = true)
+                    withContext(Dispatchers.Main) { refreshSavedData() }
                 }
                 planState = PlanState.Success(updatedPlan)
             }
@@ -630,9 +723,8 @@ class AppViewModel
 
                 val json = gson.toJson(updatedPlan)
                 accountScope.launch(Dispatchers.IO) {
-                    planDao.insert(
-                        planEntity.copy(planJson = json, createdAt = System.currentTimeMillis()),
-                    )
+                    records.savePlan(planEntity.copy(planJson = json), makeActive = true)
+                    withContext(Dispatchers.Main) { refreshSavedData() }
                 }
                 planState = PlanState.Success(updatedPlan)
             }
@@ -640,18 +732,39 @@ class AppViewModel
 
         // ── Profile (Room-backed) ─────────────────────────────────────────────────
 
-        fun updateProfile(updated: TesterProfile) {
-            val userId = tokenManager.currentUserId ?: return
-            applyProfile(updated)
-            accountScope.launch(Dispatchers.IO) {
-                profileDao.upsert(
-                    RunnerProfileEntity(
-                        userId = userId,
-                        profileJson = gson.toJson(updated),
-                        updatedAt = System.currentTimeMillis(),
-                    ),
-                )
+        fun updateProfile(
+            baseline: TesterProfile,
+            updated: TesterProfile,
+        ) {
+            val userId = currentAccountId ?: return
+            if (profileSaveState == ProfileSaveState.Saving) return
+            profileSaveState = ProfileSaveState.Saving
+            accountScope.launch {
+                profileSync.withLock {
+                    if (currentAccountId != userId) return@withLock
+                    try {
+                        val change = SharedProfile.changes(userId, baseline, updated)
+                        val confirmation = api.saveProfile(change)
+                        check(confirmation.saved && confirmation.userId == userId)
+                        if (currentAccountId != userId) return@withLock
+                        val daysEdited = updated.selectedRunDays != baseline.selectedRunDays
+                        val local = change.applyTo(profile)
+                        cacheProfile(
+                            userId,
+                            if (daysEdited) local.copy(selectedRunDays = updated.selectedRunDays) else local,
+                        )
+                        if (currentAccountId == userId) profileSaveState = ProfileSaveState.Saved
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        if (currentAccountId == userId) profileSaveState = ProfileSaveState.Failed
+                    }
+                }
             }
+        }
+
+        fun refreshProfile() {
+            accountScope.launch { loadProfile() }
         }
 
         fun updatePlanSelectedDays(days: Set<String>) {
@@ -663,16 +776,44 @@ class AppViewModel
             planSelectedDays = resolvedRunDays(updated)
         }
 
+        private suspend fun cacheProfile(
+            userId: String,
+            updated: TesterProfile,
+        ) {
+            withContext(Dispatchers.IO) {
+                profileDao.upsert(
+                    RunnerProfileEntity(
+                        userId = userId,
+                        profileJson = gson.toJson(updated),
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
+            if (currentAccountId == userId) applyProfile(updated)
+        }
+
         private suspend fun loadProfile() {
-            val userId = tokenManager.currentUserId ?: return
-            val entity =
-                withContext(Dispatchers.IO) {
-                    profileDao.getByUser(userId)
+            val userId = currentAccountId ?: return
+            profileSync.withLock {
+                if (currentAccountId != userId) return@withLock
+                try {
+                    val local =
+                        withContext(Dispatchers.IO) {
+                            profileDao.getByUser(userId)?.let {
+                                gson.fromJson(it.profileJson, TesterProfile::class.java)
+                            }
+                        } ?: profile
+                    if (currentAccountId != userId) return@withLock
+                    applyProfile(local)
+                    val remote = api.getProfile()
+                    if (currentAccountId == userId && remote.userId == userId) {
+                        cacheProfile(userId, remote.applyTo(local))
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The account-scoped cached profile is available offline.
                 }
-            entity?.let {
-                runCatching {
-                    gson.fromJson(it.profileJson, TesterProfile::class.java)
-                }.onSuccess(::applyProfile)
             }
         }
 

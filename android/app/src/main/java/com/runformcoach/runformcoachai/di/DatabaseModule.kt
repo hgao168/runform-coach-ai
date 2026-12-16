@@ -39,6 +39,19 @@ object DatabaseModule {
             }
         }
 
+    private val migration3To4 =
+        object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS account_record_sync " +
+                        "(user_id TEXT NOT NULL, collection TEXT NOT NULL, record_id TEXT NOT NULL, " +
+                        "local_id INTEGER, revision INTEGER NOT NULL, created_at INTEGER NOT NULL, " +
+                        "remote_json TEXT, pending_json TEXT, pending_delete INTEGER NOT NULL, conflicted INTEGER NOT NULL, " +
+                        "PRIMARY KEY (user_id, collection, record_id))",
+                )
+            }
+        }
+
     @Provides
     @Singleton
     fun provideDatabase(
@@ -54,7 +67,7 @@ object DatabaseModule {
             // WAL allows reads to proceed while writes are in-flight,
             // reducing UI jank during DB-heavy operations.
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-            .addMigrations(migration1To2, migration2To3)
+            .addMigrations(migration1To2, migration2To3, migration3To4)
             .build()
 
     @Provides
