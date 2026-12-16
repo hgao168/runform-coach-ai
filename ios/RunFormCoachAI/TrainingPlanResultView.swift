@@ -25,7 +25,7 @@ struct TrainingPlanResultView: View {
                 Text("Marathon Block")
                     .font(.headline)
                     .foregroundStyle(.white)
-                Text("\(marathonPlan.race.normalizedPlanText) • \(marathonPlan.totalWeeks) weeks")
+                Text("\(MarathonMajor.displayName(marathonPlan.race)) • \(marathonPlan.totalWeeks) weeks")
                     .font(.subheadline.bold())
                     .foregroundStyle(AppTheme.mint)
                 if let start = marathonPlan.startDate.flatMap(MarathonDay.init(iso:)),

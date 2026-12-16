@@ -35,6 +35,10 @@ enum MarathonMajor: String, CaseIterable, Codable, Identifiable {
     var id: String { rawValue }
     var hasKnownCourse: Bool { self != .capeTown && self != .custom }
 
+    static func displayName(_ name: String) -> String {
+        Bundle.main.localizedString(forKey: name, value: name.normalizedPlanText, table: nil)
+    }
+
     var presetDate: MarathonDay? {
         switch self {
         case .tokyo: MarathonDay(iso: "2027-03-07")

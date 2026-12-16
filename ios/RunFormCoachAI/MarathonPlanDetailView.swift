@@ -54,7 +54,7 @@ struct MarathonPlanDetailView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         DarkCard {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("\(planBlock.race.normalizedPlanText) Marathon Block")
+                                Text("\(MarathonMajor.displayName(planBlock.race)) Marathon Block")
                                     .font(.headline)
                                     .foregroundStyle(.white)
                                 Text("\(planBlock.planProfile.normalizedPlanText) • \(planBlock.totalWeeks) weeks")

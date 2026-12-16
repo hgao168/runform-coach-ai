@@ -121,6 +121,9 @@ struct PlanBuilderView: View {
             .task {
                 await refreshWeeklyKmBaseline()
             }
+            .onChange(of: appStore.nextWeekPlan?.plan) { syncedPlan in
+                plan = syncedPlan
+            }
             .onChange(of: appStore.profile.weeklyMileageKm) { mileage in
                 if !weeklyKmEditedByUser {
                     setWeeklyKmText(mileage)
@@ -288,7 +291,7 @@ struct PlanBuilderView: View {
                         Text("2) Specific Marathon Training Plan")
                             .font(.headline)
                             .foregroundStyle(.white)
-                        Text("\(marathonPlan.race) â€¢ \(marathonPlan.planProfile) â€¢ \(marathonPlan.totalWeeks)-week block")
+                        Text("\(MarathonMajor.displayName(marathonPlan.race)) • \(marathonPlan.planProfile) â€¢ \(marathonPlan.totalWeeks)-week block")
                             .font(.caption.bold())
                             .foregroundStyle(AppTheme.mint)
                         Text("View details for all weeks and apply any week target km to weekly planning.")
