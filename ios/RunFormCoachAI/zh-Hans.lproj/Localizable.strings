@@ -332,3 +332,14 @@
 "plan.recheck.title" = "本周跑姿复检";
 "plan.recheck.body" = "周一到了——是时候重新分析你的跑步姿态了。上传新视频与上周对比。";
 "plan.recheck.button" = "前往分析页面";
+
+// Marathon calendar
+"Cape Town" = "开普敦";
+"Custom race" = "自定义马拉松";
+"Marathon race selection" = "选择马拉松赛事";
+"Plan start date" = "计划开始日期";
+"Race date" = "比赛日期";
+"Select date" = "选择日期";
+"Choose a start date before the race and within 52 weeks of it." = "请选择比赛前 52 周内的开始日期。";
+"Marathon Race" = "马拉松比赛";
+"Marathon schedule" = "马拉松训练日程";

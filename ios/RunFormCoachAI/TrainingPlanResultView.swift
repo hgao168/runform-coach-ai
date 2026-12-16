@@ -28,12 +28,22 @@ struct TrainingPlanResultView: View {
                 Text("\(marathonPlan.race.normalizedPlanText) • \(marathonPlan.totalWeeks) weeks")
                     .font(.subheadline.bold())
                     .foregroundStyle(AppTheme.mint)
-                Text(marathonPlan.courseProfile.normalizedPlanText)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.72))
-                Label(marathonPlan.elevationNote.normalizedPlanText, systemImage: "mountain.2")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.68))
+                if let start = marathonPlan.startDate.flatMap(MarathonDay.init(iso:)),
+                   let race = marathonPlan.raceDate.flatMap(MarathonDay.init(iso:)) {
+                    Text("(start.display) – (race.display)")
+                        .font(.subheadline)
+                        .foregroundStyle(.white)
+                }
+                if !marathonPlan.courseProfile.isEmpty {
+                    Text(marathonPlan.courseProfile.normalizedPlanText)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.72))
+                }
+                if !marathonPlan.elevationNote.isEmpty {
+                    Label(marathonPlan.elevationNote.normalizedPlanText, systemImage: "mountain.2")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.68))
+                }
 
                 if !boundaries.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {

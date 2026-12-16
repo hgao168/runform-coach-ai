@@ -13,7 +13,27 @@ struct PlanBuilderView: View {
     @State private var target: TrainingTarget = .generalFitness
     @State private var trainingLevel: TrainingLevel = .intermediate
     @State private var marathonMajor: MarathonMajor = .berlin
-    @State private var marathonPlanWeeks: Int = 16
+    @State private var marathonRaceDay = MarathonMajor.berlin.presetDate
+    @State private var marathonStartOverride: MarathonDay?
+    @State private var marathonDateField: MarathonDateField?
+    @State private var pendingMarathonDay = Date()
+
+    private enum MarathonDateField: String, Identifiable {
+        case start, race
+        var id: String { rawValue }
+        var label: LocalizedStringKey { self == .start ? "Plan start date" : "Race date" }
+    }
+
+    private var marathonStartDay: MarathonDay? {
+        marathonStartOverride ?? marathonRaceDay.map {
+            MarathonCalendar.suggestedStart(race: $0, weeks: planDurationWeeks == 12 ? 12 : 16)
+        }
+    }
+
+    private var marathonDatesValid: Bool {
+        guard let start = marathonStartDay, let race = marathonRaceDay else { return false }
+        return MarathonCalendar.valid(start: start, race: race)
+    }
     @State private var selectedRunDays: Set<Int> = [0, 2, 4]  // Mon Wed Fri default
     @State private var injuryFlag = false
     @State private var planDurationWeeks: Int? = nil
@@ -113,6 +133,31 @@ struct PlanBuilderView: View {
             }
             .onChange(of: appStore.profile.target) { profileTarget in
                 if let t = TrainingTarget(rawValue: profileTarget) { target = t }
+            }
+            .sheet(item: $marathonDateField) { field in
+                NavigationStack {
+                    DatePicker(field.label, selection: $pendingMarathonDay, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .accessibilityIdentifier("marathon_date_picker")
+                        .padding()
+                        .navigationTitle(field.label)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Cancel") { marathonDateField = nil }
+                            }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") {
+                                    let day = MarathonDay(local: pendingMarathonDay)
+                                    if field == .start {
+                                        marathonStartOverride = day
+                                    } else {
+                                        marathonRaceDay = day
+                                    }
+                                    marathonDateField = nil
+                                }
+                            }
+                        }
+                }
             }
             .sheet(isPresented: $showSavedPlans) {
                 SavedPlansView()
@@ -499,21 +544,33 @@ struct PlanBuilderView: View {
 
                 if target == .marathon {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("World Major")
+                        Text("Marathon race selection")
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.6))
                         Picker("Marathon major", selection: $marathonMajor) {
                             ForEach(MarathonMajor.allCases) { major in
-                                Text(major.rawValue).tag(major)
+                                Text(LocalizedStringKey(major.rawValue)).tag(major)
                             }
                         }
                         .pickerStyle(.menu)
                         .tint(AppTheme.mint)
+                        .accessibilityIdentifier("marathon_major")
+                        .onChange(of: marathonMajor) { major in
+                            marathonRaceDay = major.presetDate
+                            if let start = marathonStartOverride, let race = marathonRaceDay,
+                               !MarathonCalendar.valid(start: start, race: race) {
+                                marathonStartOverride = nil
+                            }
+                        }
                     }
 
-                    Label("Marathon block uses your Plan Duration selection above.", systemImage: "info.circle")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.62))
+                    marathonDateButton(.start, day: marathonStartDay)
+                    marathonDateButton(.race, day: marathonRaceDay)
+                    if marathonRaceDay != nil && !marathonDatesValid {
+                        Text("Choose a start date before the race and within 52 weeks of it.")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.orange)
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -753,6 +810,28 @@ struct PlanBuilderView: View {
         }
     }
 
+    private func marathonDateButton(_ field: MarathonDateField, day: MarathonDay?) -> some View {
+        Button {
+            pendingMarathonDay = day?.pickerDate ?? Date()
+            marathonDateField = field
+        } label: {
+            HStack {
+                Text(field.label)
+                Spacer()
+                if let day {
+                    Text(day.display)
+                } else {
+                    Text("Select date")
+                }
+                Image(systemName: "calendar")
+            }
+            .font(.subheadline)
+            .foregroundStyle(AppTheme.mint)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(field == .start ? "marathon_start_date" : "marathon_race_date")
+    }
+
     private var generateButtons: some View {
         HStack(spacing: 10) {
             Button {
@@ -784,7 +863,8 @@ struct PlanBuilderView: View {
                     }
                 }
                 .buttonStyle(GradientButtonStyle())
-                .disabled(generatingKind != nil)
+                .disabled(generatingKind != nil || !marathonDatesValid)
+                .accessibilityIdentifier("marathon_generate")
             } else if target == .fiveK || target == .tenK || target == .halfMarathon {
                 Button {
                     kmFieldFocused = false
@@ -817,6 +897,13 @@ struct PlanBuilderView: View {
             errorMessage = String(localized: "error.invalid_km")
             return
         }
+
+        let start = marathonStartDay
+        let race = marathonRaceDay
+        let selectedMajor = marathonMajor
+        let account = appStore.appUserID
+        let requestTarget = target
+        if kind == .marathon && !marathonDatesValid { return }
 
         // Adapt volume/injury flag from last week's logged workout outcomes
         var adaptedKm = km
@@ -855,7 +942,7 @@ struct PlanBuilderView: View {
 
         let input = TrainingPlanInput(
             currentWeeklyKm: adaptedKm,
-            target: target.rawValue,
+            target: requestTarget.rawValue,
             availableRunningDays: availableRunningDays,
             selectedRunDays: selectedDayNames,
             injuryFlag: autoInjuryFlag,
@@ -864,8 +951,8 @@ struct PlanBuilderView: View {
             recentAnalysisConfidence: appStore.latestAnalysisConfidence,
             previousWeekSummary: previousWeekSummary,
             language: Bundle.main.preferredLocalizations.first ?? "en",
-            marathonMajor: target == .marathon ? marathonMajor.rawValue : nil,
-            marathonPlanWeeks: nil,
+            marathonMajor: kind == .marathon ? selectedMajor.rawValue : nil,
+            marathonPlanWeeks: kind == .marathon ? (planDurationWeeks == 12 ? 12 : 16) : nil,
             includeMarathonBlock: kind == .marathon,
             stravaRunCount: stravaSummary?.runCount,
             stravaLongestRunKm: stravaSummary?.longestRunKm,
@@ -877,9 +964,15 @@ struct PlanBuilderView: View {
         )
 
         do {
-            let result = try await APIClient.shared.generateTrainingPlan(input: input)
+            var result = try await APIClient.shared.generateTrainingPlan(input: input)
+            guard appStore.appUserID == account else { return }
+            if kind == .marathon, let start, let race {
+                result = try MarathonCalendar.scheduled(
+                    result, start: start, race: race, raceName: selectedMajor.rawValue, knownCourse: selectedMajor.hasKnownCourse
+                )
+            }
             plan = result
-            appStore.setNextWeekPlan(result, target: target.rawValue, weeklyKm: adaptedKm)
+            appStore.setNextWeekPlan(result, target: requestTarget.rawValue, weeklyKm: adaptedKm)
         } catch {
             errorMessage = String(localized: "error.plan_failed")
         }

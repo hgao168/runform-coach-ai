@@ -335,3 +335,14 @@
 "plan.recheck.title" = "Weekly Form Recheck";
 "plan.recheck.body" = "It's Monday — time to re-analyze your running form. Upload a new video to compare with last week.";
 "plan.recheck.button" = "Go to Analyze Tab";
+
+// Marathon calendar
+"Cape Town" = "Cape Town";
+"Custom race" = "Custom race";
+"Marathon race selection" = "Marathon race selection";
+"Plan start date" = "Plan start date";
+"Race date" = "Race date";
+"Select date" = "Select date";
+"Choose a start date before the race and within 52 weeks of it." = "Choose a start date before the race and within 52 weeks of it.";
+"Marathon Race" = "Marathon Race";
+"Marathon schedule" = "Marathon schedule";

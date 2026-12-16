@@ -60,12 +60,22 @@ struct MarathonPlanDetailView: View {
                                 Text("\(planBlock.planProfile.normalizedPlanText) • \(planBlock.totalWeeks) weeks")
                                     .font(.caption.bold())
                                     .foregroundStyle(AppTheme.mint)
-                                Text(planBlock.courseProfile.normalizedPlanText)
-                                    .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.72))
-                                Text(planBlock.elevationNote.normalizedPlanText)
-                                    .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.72))
+                                if let start = planBlock.startDate.flatMap(MarathonDay.init(iso:)),
+                                   let race = planBlock.raceDate.flatMap(MarathonDay.init(iso:)) {
+                                    Text("(start.display) – (race.display)")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.white)
+                                }
+                                if !planBlock.courseProfile.isEmpty {
+                                    Text(planBlock.courseProfile.normalizedPlanText)
+                                        .font(.caption)
+                                        .foregroundStyle(.white.opacity(0.72))
+                                }
+                                if !planBlock.elevationNote.isEmpty {
+                                    Text(planBlock.elevationNote.normalizedPlanText)
+                                        .font(.caption)
+                                        .foregroundStyle(.white.opacity(0.72))
+                                }
                             }
                         }
 
@@ -82,8 +92,7 @@ struct MarathonPlanDetailView: View {
                                     ForEach(group.weeks) { week in
                                         VStack(alignment: .leading, spacing: 6) {
                                             let isRaceWeek = isLastWeek(week)
-                                            // Race week shows the actual race distance (42.2 km), mirroring 5K/10K/Half plans.
-                                            let displayTargetKm = isRaceWeek ? 42.2 : week.targetKm
+                                            let displayTargetKm = isRaceWeek && week.startDate == nil ? 42.2 : week.targetKm
                                             
                                             HStack {
                                                 Text("Week \(week.week)")
@@ -101,14 +110,22 @@ struct MarathonPlanDetailView: View {
                                                     }
                                                 }
                                             }
-                                            if !isRaceWeek {
+                                            if let first = week.startDate.flatMap(MarathonDay.init(iso:)),
+                                               let last = week.endDate.flatMap(MarathonDay.init(iso:)) {
+                                                Text("(first.display) – (last.display)")
+                                                    .font(.caption)
+                                                    .foregroundStyle(.white.opacity(0.72))
+                                            }
+                                            if !isRaceWeek && week.longRunKm > 0 {
                                                 Text("Long run: \(week.longRunKm, specifier: "%.1f") km")
                                                     .font(.caption)
                                                     .foregroundStyle(.white.opacity(0.66))
                                             }
-                                            Text(week.keyWorkout.normalizedPlanText)
-                                                .font(.caption)
-                                                .foregroundStyle(.white.opacity(0.78))
+                                            if !week.keyWorkout.isEmpty {
+                                                Text(week.keyWorkout.normalizedPlanText)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.white.opacity(0.78))
+                                            }
 
                                             if !week.workouts.isEmpty {
                                                 VStack(alignment: .leading, spacing: 4) {
@@ -117,12 +134,13 @@ struct MarathonPlanDetailView: View {
                                                         .foregroundStyle(AppTheme.mint)
                                                     ForEach(buildDisplayWorkouts(for: week), id: \.id) { workout in
                                                         HStack(alignment: .top, spacing: 6) {
-                                                            Text(workout.day)
+                                                            Text(workout.scheduledDate.flatMap(MarathonDay.init(iso:))?.display ?? workout.day)
                                                                 .font(.caption2.bold())
                                                                 .foregroundStyle(.white)
-                                                                .frame(width: 28, alignment: .leading)
+                                                                .frame(width: workout.scheduledDate == nil ? 28 : 90, alignment: .leading)
                                                             VStack(alignment: .leading, spacing: 2) {
-                                                                Text("\(workout.title.normalizedPlanText) • \(workout.distanceKm ?? 0, specifier: "%.1f") km")
+                                                                let title = workout.category == "Race" ? String(localized: "Marathon Race") : workout.title.normalizedPlanText
+                                                                Text("\(title) • \(workout.distanceKm ?? 0, specifier: "%.1f") km")
                                                                     .font(.caption2.bold())
                                                                     .foregroundStyle(.white.opacity(0.88))
                                                                 Text(workout.details.normalizedPlanText)
@@ -160,7 +178,7 @@ struct MarathonPlanDetailView: View {
     }
 
     private func buildDisplayWorkouts(for week: MarathonPlanWeek) -> [PlannedWorkout] {
-        guard isLastWeek(week) else { return week.workouts }
+        guard week.startDate == nil, isLastWeek(week) else { return week.workouts }
         // On race week, only override Sunday to show the marathon race entry.
         // Saturday (and any other planner-generated day) is left untouched so the
         // taper logic in the backend planner stays in control.

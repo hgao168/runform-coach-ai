@@ -332,3 +332,14 @@
 "plan.recheck.title" = "Wekelijkse looptechniek-check";
 "plan.recheck.body" = "Het is maandag — tijd om je loopvorm opnieuw te analyseren. Upload een nieuwe video om te vergelijken met vorige week.";
 "plan.recheck.button" = "Ga naar Analyse-tab";
+
+// Marathon calendar
+"Cape Town" = "Kaapstad";
+"Custom race" = "Andere marathon";
+"Marathon race selection" = "Marathon kiezen";
+"Plan start date" = "Startdatum trainingsplan";
+"Race date" = "Wedstrijddatum";
+"Select date" = "Datum kiezen";
+"Choose a start date before the race and within 52 weeks of it." = "Kies een startdatum vóór en binnen 52 weken van de marathon.";
+"Marathon Race" = "Marathonwedstrijd";
+"Marathon schedule" = "Marathonschema";

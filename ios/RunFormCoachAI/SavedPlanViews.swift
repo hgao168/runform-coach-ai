@@ -63,16 +63,32 @@ struct SavedPlansView: View {
 
 struct SavedPlanDetailView: View {
     let saved: SavedPlan
+    @State private var showMarathonSchedule = false
 
     var body: some View {
         ZStack {
             AppBackground()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
+                    if saved.plan.marathonPlan != nil {
+                        Button {
+                            showMarathonSchedule = true
+                        } label: {
+                            Label("Marathon schedule", systemImage: "calendar")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(GradientButtonStyle())
+                        .accessibilityIdentifier("saved_marathon_schedule")
+                    }
                     TrainingPlanResultView(plan: saved.plan, planID: saved.id)
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 28)
+            }
+        }
+        .sheet(isPresented: $showMarathonSchedule) {
+            if let block = saved.plan.marathonPlan {
+                MarathonPlanDetailView(planBlock: block) { _ in }
             }
         }
         .navigationTitle(saved.target)

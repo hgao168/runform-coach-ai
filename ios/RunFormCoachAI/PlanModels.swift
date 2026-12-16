@@ -29,8 +29,25 @@ enum MarathonMajor: String, CaseIterable, Codable, Identifiable {
     case chicago = "Chicago"
     case newYorkCity = "New York City"
     case sydney = "Sydney"
+    case capeTown = "Cape Town"
+    case custom = "Custom race"
 
     var id: String { rawValue }
+    var hasKnownCourse: Bool { self != .capeTown && self != .custom }
+
+    var presetDate: MarathonDay? {
+        switch self {
+        case .tokyo: MarathonDay(iso: "2027-03-07")
+        case .boston: MarathonDay(iso: "2027-04-19")
+        case .london: MarathonDay(iso: "2027-04-25")
+        case .capeTown: MarathonDay(iso: "2027-05-23")
+        case .sydney: MarathonDay(iso: "2027-08-29")
+        case .berlin: MarathonDay(iso: "2027-09-26")
+        case .chicago: MarathonDay(iso: "2027-10-10")
+        case .newYorkCity: MarathonDay(iso: "2027-11-07")
+        case .custom: nil
+        }
+    }
 }
 
 struct FormIssueContext: Codable, Identifiable, Equatable {
@@ -150,15 +167,17 @@ struct PlannedWorkout: Codable, Identifiable, Equatable {
     let intensity: String
     let details: String
     let purpose: String
-    let distanceKm: Double?
+    var distanceKm: Double?
     let durationMinutes: Int?
     let coachingFocus: String?
+    var scheduledDate: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case day, title, category, intensity, details, purpose
         case distanceKm = "distance_km"
         case durationMinutes = "duration_minutes"
         case coachingFocus = "coaching_focus"
+        case scheduledDate = "scheduled_date"
     }
 }
 
@@ -169,7 +188,7 @@ struct TrainingPlanResponse: Codable, Equatable {
     let workouts: [PlannedWorkout]
     let notes: [String]
     let connectedAnalysisUsed: Bool
-    let marathonPlan: MarathonPlanBlock?
+    var marathonPlan: MarathonPlanBlock?
     let racePlan: RacePlanBlock?
 
     enum CodingKeys: String, CodingKey {
@@ -186,13 +205,15 @@ struct TrainingPlanResponse: Codable, Equatable {
 
 struct MarathonPlanWeek: Codable, Equatable, Identifiable {
     var id: Int { week }
-    let week: Int
-    let phase: String
-    let targetKm: Double
-    let longRunKm: Double
-    let keyWorkout: String
-    let terrainFocus: String
-    let workouts: [PlannedWorkout]
+    var week: Int
+    var phase: String
+    var targetKm: Double
+    var longRunKm: Double
+    var keyWorkout: String
+    var terrainFocus: String
+    var workouts: [PlannedWorkout]
+    var startDate: String? = nil
+    var endDate: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case week, phase
@@ -201,16 +222,20 @@ struct MarathonPlanWeek: Codable, Equatable, Identifiable {
         case keyWorkout = "key_workout"
         case terrainFocus = "terrain_focus"
         case workouts
+        case startDate = "start_date"
+        case endDate = "end_date"
     }
 }
 
 struct MarathonPlanBlock: Codable, Equatable {
-    let race: String
-    let totalWeeks: Int
-    let planProfile: String
-    let courseProfile: String
-    let elevationNote: String
-    let weeks: [MarathonPlanWeek]
+    var race: String
+    var totalWeeks: Int
+    var planProfile: String
+    var courseProfile: String
+    var elevationNote: String
+    var weeks: [MarathonPlanWeek]
+    var startDate: String? = nil
+    var raceDate: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case race
@@ -219,6 +244,8 @@ struct MarathonPlanBlock: Codable, Equatable {
         case courseProfile = "course_profile"
         case elevationNote = "elevation_note"
         case weeks
+        case startDate = "start_date"
+        case raceDate = "race_date"
     }
 }
 
@@ -265,6 +292,8 @@ extension MarathonPlanWeek {
         keyWorkout = try c.decodeIfPresent(String.self, forKey: .keyWorkout) ?? ""
         terrainFocus = try c.decodeIfPresent(String.self, forKey: .terrainFocus) ?? ""
         workouts = try c.decode([PlannedWorkout].self, forKey: .workouts)
+        startDate = try c.decodeIfPresent(String.self, forKey: .startDate)
+        endDate = try c.decodeIfPresent(String.self, forKey: .endDate)
     }
 }
 
@@ -277,6 +306,8 @@ extension MarathonPlanBlock {
         courseProfile = try c.decodeIfPresent(String.self, forKey: .courseProfile) ?? ""
         elevationNote = try c.decodeIfPresent(String.self, forKey: .elevationNote) ?? ""
         weeks = try c.decode([MarathonPlanWeek].self, forKey: .weeks)
+        startDate = try c.decodeIfPresent(String.self, forKey: .startDate)
+        raceDate = try c.decodeIfPresent(String.self, forKey: .raceDate)
     }
 }
 
