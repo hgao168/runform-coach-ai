@@ -596,4 +596,18 @@
     <string name="saved_data_sync_review">查看同步冲突</string>
     <string name="saved_data_sync_conflict">另一台设备编辑了同一条记录。要应用此设备的更改吗？</string>
     <string name="saved_data_sync_reapply">应用此设备的更改</string>
+    <string name="marathon_start_date">计划开始日期</string>
+    <string name="marathon_race_date">比赛日期</string>
+    <string name="marathon_select_date">选择日期</string>
+    <string name="marathon_invalid_dates">请选择比赛前 52 周内的开始日期。</string>
+    <string name="marathon_race_session">马拉松比赛</string>
+    <string name="marathon_distance">%1$.1f 公里</string>
+    <string name="marathon_tokyo">东京</string>
+    <string name="marathon_boston">波士顿</string>
+    <string name="marathon_london">伦敦</string>
+    <string name="marathon_cape_town">开普敦</string>
+    <string name="marathon_sydney">悉尼</string>
+    <string name="marathon_berlin">柏林</string>
+    <string name="marathon_chicago">芝加哥</string>
+    <string name="marathon_new_york">纽约</string>
 </resources>

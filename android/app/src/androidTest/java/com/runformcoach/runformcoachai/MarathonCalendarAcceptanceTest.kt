@@ -1,0 +1,89 @@
+package com.runformcoach.runformcoachai
+
+import android.view.View
+import android.widget.DatePicker
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.UiController
+import androidx.test.espresso.ViewAction
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.platform.app.InstrumentationRegistry
+import org.hamcrest.Matcher
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import java.lang.reflect.Proxy
+import java.time.LocalDate
+
+class MarathonCalendarAcceptanceTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun switchesOfficialPresetPreservesManualStartAndAllowsCustomRaceDate() {
+        val api =
+            Proxy.newProxyInstance(RunFormApi::class.java.classLoader, arrayOf(RunFormApi::class.java)) { _, _, _ ->
+                error("The date controls do not call the network")
+            } as RunFormApi
+        val vm = MarathonPlanViewModel(api)
+        compose.setContent {
+            runFormTheme { marathonplanScreen(vm = vm) }
+        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val list = compose.onNodeWithTag("marathon_setup_list")
+        list.performScrollToNode(hasTestTag("marathon_major"))
+        compose.onNodeWithTag("marathon_major").performClick()
+        compose.onNodeWithText(context.getString(R.string.marathon_london)).performClick()
+        compose.runOnIdle { assertEquals(LocalDate.of(2027, 4, 25), vm.raceDay) }
+
+        list.performScrollToNode(hasTestTag("marathon_start_date"))
+        compose.onNodeWithTag("marathon_start_date").performClick()
+        selectDate(2027, 3, 10)
+        compose.runOnIdle { assertEquals(LocalDate.of(2027, 3, 10), vm.startDay) }
+
+        list.performScrollToNode(hasTestTag("marathon_major"))
+        compose.onNodeWithTag("marathon_major").performClick()
+        compose.onNodeWithText(context.getString(R.string.marathon_custom)).performClick()
+        list.performScrollToNode(hasTestTag("marathon_generate"))
+        compose.onNodeWithTag("marathon_generate").assertIsNotEnabled()
+
+        list.performScrollToNode(hasTestTag("marathon_race_date"))
+        compose.onNodeWithTag("marathon_race_date").performClick()
+        selectDate(2027, 5, 23)
+        compose.runOnIdle {
+            assertEquals(LocalDate.of(2027, 3, 10), vm.startDay)
+            assertEquals(LocalDate.of(2027, 5, 23), vm.raceDay)
+        }
+    }
+
+    private fun selectDate(
+        year: Int,
+        month: Int,
+        day: Int,
+    ) {
+        onView(isAssignableFrom(DatePicker::class.java)).perform(
+            object : ViewAction {
+                override fun getConstraints(): Matcher<View> = isAssignableFrom(DatePicker::class.java)
+
+                override fun getDescription(): String = "Set the date"
+
+                override fun perform(
+                    uiController: UiController,
+                    view: View,
+                ) {
+                    (view as DatePicker).updateDate(year, month - 1, day)
+                    uiController.loopMainThreadUntilIdle()
+                }
+            },
+        )
+        onView(withId(android.R.id.button1)).perform(click())
+    }
+}

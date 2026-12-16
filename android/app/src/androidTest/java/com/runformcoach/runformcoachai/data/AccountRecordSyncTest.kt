@@ -3,8 +3,14 @@ package com.runformcoach.runformcoachai.data
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.gson.Gson
 import com.google.gson.JsonObject
+import com.runformcoach.runformcoachai.MarathonCalendar
+import com.runformcoach.runformcoachai.MarathonPlan
+import com.runformcoach.runformcoachai.MarathonPlanWeek
+import com.runformcoach.runformcoachai.MarathonRace
 import com.runformcoach.runformcoachai.RunFormApi
+import com.runformcoach.runformcoachai.TrainingPlanResponse
 import kotlinx.coroutines.runBlocking
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -15,6 +21,7 @@ import org.junit.runner.RunWith
 import retrofit2.HttpException
 import retrofit2.Response
 import java.lang.reflect.Proxy
+import java.time.LocalDate
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -182,6 +189,47 @@ class AccountRecordSyncTest {
                 assertTrue(db.planDao().getAll(user).isEmpty())
             } finally {
                 db.close()
+            }
+        }
+
+    @Test
+    fun datedMarathonSurvivesAccountSyncAndRestoreOnAnotherInstallation(): Unit =
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val server = RecordFixture()
+            val gson = Gson()
+            val user = "marathon-test-account"
+            val token = "test-token"
+            val start = LocalDate.of(2027, 3, 10)
+            val race = requireNotNull(MarathonRace.LONDON.presetDate)
+            val template =
+                TrainingPlanResponse(
+                    summary = "Marathon template",
+                    plannedWeeklyKm = 30.0,
+                    runningDays = 3,
+                    workouts = emptyList(),
+                    marathonPlan = MarathonPlan("London", "AM", 1, listOf(MarathonPlanWeek(1, "Taper", 12.0, 0.0))),
+                )
+            val plan = MarathonCalendar.schedule(template, start, race, "London", true)
+            val first = Room.inMemoryDatabaseBuilder(context, RunFormDatabase::class.java).build()
+            try {
+                val records = AccountRecordSync(first, server.api)
+                val entity = SavedPlanEntity(userId = user, planJson = gson.toJson(plan), planType = "marathon", createdAt = 1767000000000)
+                records.savePlan(entity, target = "Marathon", weeklyKm = 30.0, makeActive = true)
+                assertTrue(records.synchronize(user, token))
+            } finally {
+                first.close()
+            }
+            val second = Room.inMemoryDatabaseBuilder(context, RunFormDatabase::class.java).build()
+            try {
+                val records = AccountRecordSync(second, server.api)
+                assertTrue(records.synchronize(user, token))
+                val restored = requireNotNull(records.currentPlan(user))
+                assertEquals("marathon", restored.planType)
+                assertEquals(plan, gson.fromJson(restored.planJson, TrainingPlanResponse::class.java))
+                assertTrue(second.planDao().getAll("another-account").isEmpty())
+            } finally {
+                second.close()
             }
         }
 

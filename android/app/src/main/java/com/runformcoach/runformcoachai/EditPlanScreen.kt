@@ -57,17 +57,20 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
-import com.runformcoach.runformcoachai.data.PlanDao
+import com.runformcoach.runformcoachai.auth.TokenManager
+import com.runformcoach.runformcoachai.data.AccountRecordSync
 import com.runformcoach.runformcoachai.data.SavedPlanEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import javax.inject.Inject
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // VIEW MODEL
 // ═══════════════════════════════════════════════════════════════════════════════
+
+private fun PlannedWorkout.isMarathonRaceSession(): Boolean = category == "Race" && scheduledDate != null
 
 /** Available training workout types for the edit form dropdown. */
 private val WORKOUT_TYPES =
@@ -124,7 +127,8 @@ private val CATEGORY_TO_WORKOUT_TYPE =
 class EditPlanViewModel
     @Inject
     constructor(
-        private val planDao: PlanDao,
+        private val records: AccountRecordSync,
+        private val tokenManager: TokenManager,
     ) : ViewModel() {
         private val gson = Gson()
 
@@ -188,6 +192,29 @@ class EditPlanViewModel
                 }
             }
 
+        val currentMarathonWeek: MarathonPlanWeek?
+            get() =
+                parsedPlan
+                    ?.marathonPlan
+                    ?.weeks
+                    ?.sortedBy { it.week }
+                    ?.getOrNull(selectedWeekIndex)
+
+        private val nextScheduledDay: LocalDate?
+            get() {
+                val week = currentMarathonWeek ?: return null
+                val start = week.startDate?.let(LocalDate::parse) ?: return null
+                val end = week.endDate?.let(LocalDate::parse) ?: return null
+                val race = parsedPlan?.marathonPlan?.raceDate
+                val existingDates = week.workouts.mapNotNull { it.scheduledDate }.toSet()
+                return generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.firstOrNull {
+                    it.toString() != race && it.toString() !in existingDates
+                }
+            }
+
+        val canAddWorkout: Boolean
+            get() = currentMarathonWeek?.startDate == null || nextScheduledDay != null
+
         val isWeekBased: Boolean
             get() = parsedPlan?.marathonPlan != null || parsedPlan?.racePlan != null
 
@@ -215,6 +242,7 @@ class EditPlanViewModel
             val workouts = currentWorkouts
             if (workoutIndex >= workouts.size) return
             val wo = workouts[workoutIndex]
+            if (wo.isMarathonRaceSession()) return
             editingWorkoutIndex = workoutIndex
             editType = CATEGORY_TO_WORKOUT_TYPE[wo.category] ?: wo.category
             editDistance = wo.distanceKm?.toString() ?: ""
@@ -227,6 +255,7 @@ class EditPlanViewModel
 
         /** Open the edit form for adding a new workout. */
         fun startAddWorkout() {
+            if (!canAddWorkout) return
             editingWorkoutIndex = -1
             editType = "Easy Run"
             editDistance = ""
@@ -253,13 +282,17 @@ class EditPlanViewModel
             // Determine day abbreviation from index or existing workout day
             val dayLabels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
             val existingWorkouts = currentWorkouts
+            val existingWorkout = existingWorkouts.getOrNull(editingWorkoutIndex)
+            if (existingWorkout?.isMarathonRaceSession() == true || (existingWorkout == null && !canAddWorkout)) return
+            val newDate = if (existingWorkout == null) nextScheduledDay else null
             val day =
                 if (editingWorkoutIndex >= 0 && editingWorkoutIndex < existingWorkouts.size) {
                     existingWorkouts[editingWorkoutIndex].day
                 } else {
                     // New workout: use next available day or default
                     val usedDays = existingWorkouts.map { it.day.take(3).lowercase() }.toSet()
-                    dayLabels.firstOrNull { it.lowercase() !in usedDays } ?: "Mon"
+                    newDate?.let { dayLabels[it.dayOfWeek.value - 1] }
+                        ?: dayLabels.firstOrNull { it.lowercase() !in usedDays } ?: "Mon"
                 }
 
             val category = WORKOUT_TYPE_TO_CATEGORY[editType] ?: editType
@@ -274,6 +307,7 @@ class EditPlanViewModel
                     distanceKm = distance,
                     durationMinutes = duration,
                     coachingFocus = null,
+                    scheduledDate = existingWorkout?.scheduledDate ?: newDate?.toString(),
                 )
 
             runCatching {
@@ -290,7 +324,7 @@ class EditPlanViewModel
                                 } else {
                                     workouts.add(workout)
                                 }
-                                sorted[selectedWeekIndex] = oldWeek.copy(workouts = workouts)
+                                sorted[selectedWeekIndex] = oldWeek.withScheduledWorkouts(workouts)
                             }
                             plan.copy(marathonPlan = plan.marathonPlan.copy(weeks = sorted))
                         }
@@ -321,18 +355,19 @@ class EditPlanViewModel
                         }
                     }
 
-                viewModelScope.launch(Dispatchers.IO) {
-                    planDao.insert(
-                        ent.copy(
-                            planJson = gson.toJson(updatedPlan),
-                            createdAt = System.currentTimeMillis(),
-                        ),
-                    )
-                    withContext(Dispatchers.Main) {
+                viewModelScope.launch {
+                    try {
+                        if (ent.userId != tokenManager.currentUserId) return@launch
+                        records.savePlan(ent.copy(planJson = gson.toJson(updatedPlan)))
+                        if (ent.userId != tokenManager.currentUserId || entity?.id != ent.id) return@launch
                         parsedPlan = updatedPlan
                         showEditDialog = false
                         editingWorkoutIndex = -1
                         statusMessage = "Workout saved"
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        statusMessage = "Save failed: ${error.message}"
                     }
                 }
             }.onFailure {
@@ -344,6 +379,7 @@ class EditPlanViewModel
         fun deleteWorkout(workoutIndex: Int) {
             val ent = entity ?: return
             val plan = parsedPlan ?: return
+            if (currentWorkouts.getOrNull(workoutIndex)?.isMarathonRaceSession() != false) return
 
             runCatching {
                 val updatedPlan =
@@ -357,7 +393,7 @@ class EditPlanViewModel
                                 if (workoutIndex < workouts.size) {
                                     workouts.removeAt(workoutIndex)
                                 }
-                                sorted[selectedWeekIndex] = oldWeek.copy(workouts = workouts)
+                                sorted[selectedWeekIndex] = oldWeek.withScheduledWorkouts(workouts)
                             }
                             plan.copy(marathonPlan = plan.marathonPlan.copy(weeks = sorted))
                         }
@@ -383,16 +419,17 @@ class EditPlanViewModel
                         }
                     }
 
-                viewModelScope.launch(Dispatchers.IO) {
-                    planDao.insert(
-                        ent.copy(
-                            planJson = gson.toJson(updatedPlan),
-                            createdAt = System.currentTimeMillis(),
-                        ),
-                    )
-                    withContext(Dispatchers.Main) {
+                viewModelScope.launch {
+                    try {
+                        if (ent.userId != tokenManager.currentUserId) return@launch
+                        records.savePlan(ent.copy(planJson = gson.toJson(updatedPlan)))
+                        if (ent.userId != tokenManager.currentUserId || entity?.id != ent.id) return@launch
                         parsedPlan = updatedPlan
                         statusMessage = "Workout deleted"
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        statusMessage = "Delete failed: ${error.message}"
                     }
                 }
             }.onFailure {
@@ -456,7 +493,7 @@ fun editplanScreen(
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.weight(1f))
-            if (plan != null) {
+            if (plan != null && editVm.canAddWorkout) {
                 IconButton(onClick = { editVm.startAddWorkout() }) {
                     Icon(
                         Icons.Default.Add,
@@ -480,6 +517,10 @@ fun editplanScreen(
                 )
             }
             return@Column
+        }
+
+        marathonDateRange(plan.marathonPlan?.startDate, plan.marathonPlan?.raceDate)?.let {
+            Text(it, color = AppColors.Mint, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
 
         // ── Week selector (marathon/race plans) ─────────────────────────────
@@ -662,6 +703,7 @@ private fun editableworkoutCard(
     onDelete: () -> Unit,
 ) {
     val color = categoryColor(workout.category)
+    val isRace = workout.isMarathonRaceSession()
     val dayLabel =
         when (workout.day.lowercase().take(3)) {
             "mon" -> stringResource(R.string.day_mon)
@@ -681,7 +723,7 @@ private fun editableworkoutCard(
                 .clip(RoundedCornerShape(14.dp))
                 .background(AppColors.Ink)
                 .border(0.5.dp, color.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
-                .clickable { onEdit() }
+                .clickable(enabled = !isRace, onClick = onEdit)
                 .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -701,10 +743,14 @@ private fun editableworkoutCard(
 
         // Info
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(workout.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                categoryPill(workout.category, color)
-                intensityPill(workout.intensity)
+            val title = if (isRace) stringResource(R.string.marathon_race_session) else workout.title
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            workout.scheduledDate?.let { Text(marathonDateText(it), color = AppColors.Mint, fontSize = 12.sp) }
+            if (!isRace) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    categoryPill(workout.category, color)
+                    intensityPill(workout.intensity)
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 workout.distanceKm?.let {
@@ -726,17 +772,19 @@ private fun editableworkoutCard(
             }
         }
 
-        // Edit / Delete icons
-        IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Default.Edit, contentDescription = null, tint = AppColors.TextMuted, modifier = Modifier.size(18.dp))
-        }
-        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-            Icon(
-                Icons.Default.Delete,
-                contentDescription = stringResource(R.string.delete_day),
-                tint = AppColors.Red.copy(alpha = 0.7f),
-                modifier = Modifier.size(18.dp),
-            )
+        if (!isRace) {
+            // Edit / Delete icons
+            IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Edit, contentDescription = null, tint = AppColors.TextMuted, modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = stringResource(R.string.delete_day),
+                    tint = AppColors.Red.copy(alpha = 0.7f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

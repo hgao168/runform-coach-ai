@@ -6,7 +6,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 sealed class MarathonGenState {
@@ -31,8 +33,23 @@ class MarathonPlanViewModel
     ) : ViewModel() {
         // ── Inputs ─────────────────────────────────────────────────────────────
 
-        /** Selected World Marathon Major or "Custom" */
-        var selectedMajor by mutableStateOf("Berlin")
+        var selectedMajor by mutableStateOf(MarathonRace.BERLIN)
+            private set
+        var raceDay by mutableStateOf(MarathonRace.BERLIN.presetDate)
+        var explicitStartDay by mutableStateOf<LocalDate?>(null)
+
+        val startDay: LocalDate?
+            get() = explicitStartDay ?: raceDay?.let { MarathonCalendar.suggestedStart(it, planWeeks) }
+
+        val validDates: Boolean
+            get() = MarathonCalendar.valid(startDay, raceDay)
+
+        fun selectRace(major: MarathonRace) {
+            if (major == selectedMajor) return
+            selectedMajor = major
+            raceDay = major.presetDate
+            if (raceDay != null && !validDates) explicitStartDay = null
+        }
 
         /** Custom race name when selectedMajor == "Custom" */
         var customRaceName by mutableStateOf("")
@@ -78,10 +95,10 @@ class MarathonPlanViewModel
         /** The race name sent to the API (major or custom) */
         val effectiveRaceName: String
             get() =
-                if (selectedMajor == "Custom") {
-                    customRaceName.trim().ifEmpty { "Custom Marathon" }
+                if (selectedMajor == MarathonRace.CUSTOM) {
+                    customRaceName.trim().ifEmpty { selectedMajor.raceName }
                 } else {
-                    selectedMajor
+                    selectedMajor.raceName
                 }
 
         /** Phase boundaries computed from plan weeks */
@@ -143,9 +160,14 @@ class MarathonPlanViewModel
 
         // ── Actions ────────────────────────────────────────────────────────────
 
-        fun generateMarathonPlan() {
-            val km = weeklyKmText.toDoubleOrNull() ?: 0.0
-            if (km <= 0 || selectedDays.isEmpty()) return
+        fun generateMarathonPlan(onSaved: (TrainingPlanResponse, Double) -> Boolean) {
+            val km = weeklyKmText.replace(',', '.').toDoubleOrNull() ?: return
+            if (!km.isFinite() || km <= 0 || selectedDays.isEmpty() || genState == MarathonGenState.Loading) return
+            val start = startDay ?: return
+            val race = raceDay ?: return
+            if (!MarathonCalendar.valid(start, race)) return
+            val raceName = effectiveRaceName
+            val knownCourse = selectedMajor.hasKnownCourse
 
             val dayLabels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
             val selectedDayNames =
@@ -162,7 +184,7 @@ class MarathonPlanViewModel
                     injuryFlag = injuryFlag,
                     formIssues = emptyList(),
                     language = language,
-                    marathonMajor = effectiveRaceName,
+                    marathonMajor = if (knownCourse) raceName else selectedMajor.raceName,
                     marathonPlanWeeks = planWeeks,
                     includeMarathonBlock = true,
                     includeRaceBlock = false,
@@ -173,13 +195,30 @@ class MarathonPlanViewModel
             genState = MarathonGenState.Loading
             viewModelScope.launch {
                 try {
-                    val plan = api.generatePlan(request)
+                    val plan = MarathonCalendar.schedule(api.generatePlan(request), start, race, raceName, knownCourse)
+                    if (!onSaved(plan, km)) {
+                        resetPlan()
+                        return@launch
+                    }
                     genState = MarathonGenState.Success(plan)
                     selectedPhase = null
                     expandedWeeks = emptySet()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (e: Exception) {
                     genState = MarathonGenState.Error(e.message ?: "Unknown error")
                 }
+            }
+        }
+
+        fun restorePlan(plan: TrainingPlanResponse?) {
+            if (genState == MarathonGenState.Loading || (genState as? MarathonGenState.Success)?.plan == plan) return
+            if (plan == null) {
+                resetPlan()
+            } else {
+                genState = MarathonGenState.Success(plan)
+                selectedPhase = null
+                expandedWeeks = emptySet()
             }
         }
 

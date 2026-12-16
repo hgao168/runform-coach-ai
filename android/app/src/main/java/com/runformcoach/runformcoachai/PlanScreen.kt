@@ -109,7 +109,14 @@ fun planScreen(vm: AppViewModel) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth().testTag("plan_content_container")) {
             when (activeMode) {
                 "marathon" -> {
-                    marathonplanScreen(language = language)
+                    val account = vm.currentAccountId
+                    val activePlan = (vm.planState as? PlanState.Success)?.plan
+                    marathonplanScreen(
+                        language = language,
+                        accountId = account,
+                        activePlan = activePlan?.takeIf { it.marathonPlan != null },
+                        onSaved = { plan, weeklyKm -> vm.saveGeneratedMarathon(plan, weeklyKm, account) },
+                    )
                 }
                 "race" -> {
                     // Race plan placeholder – delegates to marathonplanScreen-style race view

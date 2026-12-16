@@ -465,4 +465,18 @@
     <string name="saved_data_sync_review">Synchronisatieconflict bekijken</string>
     <string name="saved_data_sync_conflict">Een ander apparaat heeft hetzelfde item gewijzigd. Wijzigingen van dit apparaat toepassen?</string>
     <string name="saved_data_sync_reapply">Wijzigingen toepassen</string>
+    <string name="marathon_start_date">Startdatum trainingsplan</string>
+    <string name="marathon_race_date">Wedstrijddatum</string>
+    <string name="marathon_select_date">Datum kiezen</string>
+    <string name="marathon_invalid_dates">Kies een startdatum vóór en binnen 52 weken van de marathon.</string>
+    <string name="marathon_race_session">Marathonwedstrijd</string>
+    <string name="marathon_distance">%1$.1f km</string>
+    <string name="marathon_tokyo">Tokio</string>
+    <string name="marathon_boston">Boston</string>
+    <string name="marathon_london">Londen</string>
+    <string name="marathon_cape_town">Kaapstad</string>
+    <string name="marathon_sydney">Sydney</string>
+    <string name="marathon_berlin">Berlijn</string>
+    <string name="marathon_chicago">Chicago</string>
+    <string name="marathon_new_york">New York</string>
 </resources>

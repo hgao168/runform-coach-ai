@@ -599,4 +599,18 @@
     <string name="saved_data_sync_review">Review sync conflict</string>
     <string name="saved_data_sync_conflict">Another device edited the same record. Apply this device’s changes to that record?</string>
     <string name="saved_data_sync_reapply">Apply device changes</string>
+    <string name="marathon_start_date">Plan start date</string>
+    <string name="marathon_race_date">Race date</string>
+    <string name="marathon_select_date">Select date</string>
+    <string name="marathon_invalid_dates">Choose a start date before the race and within 52 weeks of it.</string>
+    <string name="marathon_race_session">Marathon Race</string>
+    <string name="marathon_distance">%1$.1f km</string>
+    <string name="marathon_tokyo">Tokyo</string>
+    <string name="marathon_boston">Boston</string>
+    <string name="marathon_london">London</string>
+    <string name="marathon_cape_town">Cape Town</string>
+    <string name="marathon_sydney">Sydney</string>
+    <string name="marathon_berlin">Berlin</string>
+    <string name="marathon_chicago">Chicago</string>
+    <string name="marathon_new_york">New York City</string>
 </resources>

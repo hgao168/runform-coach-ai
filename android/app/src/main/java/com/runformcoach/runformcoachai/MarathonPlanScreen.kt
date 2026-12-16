@@ -1,5 +1,6 @@
 package com.runformcoach.runformcoachai
 
+import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,24 +54,32 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 private val DAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 /** Full marathon plan screen with setup, generation, phase view and week view. */
 @Composable
 fun marathonplanScreen(
-    vm: MarathonPlanViewModel = hiltViewModel(),
     language: String = "en",
+    accountId: String? = null,
+    activePlan: TrainingPlanResponse? = null,
+    onSaved: (TrainingPlanResponse, Double) -> Boolean = { _, _ -> true },
+    vm: MarathonPlanViewModel = hiltViewModel(key = "marathon_" + accountId.orEmpty()),
 ) {
-    // Keep language in sync so VM can use it for API calls
-    vm.language = language
+    LaunchedEffect(language) { vm.language = language }
+    LaunchedEffect(accountId, activePlan) {
+        if (accountId != null) vm.restorePlan(activePlan)
+    }
 
     val plan = vm.genState
     val marathonPlan = vm.marathonPlan
 
     if (plan is MarathonGenState.Idle || plan is MarathonGenState.Error) {
         // ── Setup view ─────────────────────────────────────────────────
-        marathonSetupContent(vm, plan)
+        marathonSetupContent(vm, plan, onSaved)
     } else if (plan is MarathonGenState.Loading) {
         // ── Loading overlay ─────────────────────────────────────────────
         Box(
@@ -94,6 +106,7 @@ fun marathonplanScreen(
 private fun marathonSetupContent(
     vm: MarathonPlanViewModel,
     planState: MarathonGenState,
+    onSaved: (TrainingPlanResponse, Double) -> Boolean,
 ) {
     var majorDropdownOpen by remember { mutableStateOf(false) }
     var weeksDropdownOpen by remember { mutableStateOf(false) }
@@ -133,17 +146,13 @@ private fun marathonSetupContent(
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(AppColors.Navy)
                                         .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
+                                        .testTag("marathon_major")
                                         .clickable { majorDropdownOpen = true }
                                         .padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val displayName =
-                                    when (vm.selectedMajor) {
-                                        "Custom" -> stringResource(R.string.marathon_custom)
-                                        else -> vm.selectedMajor
-                                    }
-                                Text(displayName, color = Color.White, fontSize = 15.sp)
+                                Text(marathonRaceLabel(vm.selectedMajor), color = Color.White, fontSize = 15.sp)
                                 Text("▾", color = AppColors.TextMuted, fontSize = 14.sp)
                             }
                             DropdownMenu(
@@ -151,18 +160,14 @@ private fun marathonSetupContent(
                                 onDismissRequest = { majorDropdownOpen = false },
                                 modifier = Modifier.background(AppColors.Ink),
                             ) {
-                                MARATHON_MAJORS.forEach { major ->
-                                    val label =
-                                        when (major) {
-                                            "Custom" -> stringResource(R.string.marathon_custom)
-                                            else -> major
-                                        }
+                                MarathonRace.entries.forEach { major ->
+                                    val label = marathonRaceLabel(major)
                                     DropdownMenuItem(
                                         text = {
                                             Text(label, color = if (major == vm.selectedMajor) AppColors.Mint else Color.White)
                                         },
                                         onClick = {
-                                            vm.selectedMajor = major
+                                            vm.selectRace(major)
                                             majorDropdownOpen = false
                                         },
                                     )
@@ -171,8 +176,28 @@ private fun marathonSetupContent(
                         }
                     }
 
+                    marathonDateButton(
+                        label = stringResource(R.string.marathon_start_date),
+                        day = vm.startDay,
+                        tag = "marathon_start_date",
+                        onDateSelected = { vm.explicitStartDay = it },
+                    )
+                    marathonDateButton(
+                        label = stringResource(R.string.marathon_race_date),
+                        day = vm.raceDay,
+                        tag = "marathon_race_date",
+                        onDateSelected = { vm.raceDay = it },
+                    )
+                    if (vm.raceDay != null && !vm.validDates) {
+                        Text(
+                            stringResource(R.string.marathon_invalid_dates),
+                            color = AppColors.Orange,
+                            fontSize = 12.sp,
+                        )
+                    }
+
                     // ── Custom race name ────────────────────────────────────
-                    if (vm.selectedMajor == "Custom") {
+                    if (vm.selectedMajor == MarathonRace.CUSTOM) {
                         OutlinedTextField(
                             value = vm.customRaceName,
                             onValueChange = { vm.customRaceName = it },
@@ -372,13 +397,13 @@ private fun marathonSetupContent(
 
         // ── Generate button ─────────────────────────────────────────────────
         item {
-            val km = vm.weeklyKmText.toDoubleOrNull() ?: 0.0
-            val canGenerate = km > 0 && vm.selectedDays.isNotEmpty() && vm.genState !is MarathonGenState.Loading
+            val km = vm.weeklyKmText.replace(',', '.').toDoubleOrNull() ?: 0.0
+            val canGenerate = km.isFinite() && km > 0 && vm.validDates && vm.selectedDays.isNotEmpty()
 
             Button(
-                onClick = { vm.generateMarathonPlan() },
+                onClick = { vm.generateMarathonPlan(onSaved) },
                 enabled = canGenerate,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("marathon_generate"),
                 shape = RoundedCornerShape(14.dp),
                 colors =
                     ButtonDefaults.buttonColors(
@@ -427,6 +452,71 @@ private fun marathonSetupContent(
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
+private fun marathonDateButton(
+    label: String,
+    day: LocalDate?,
+    tag: String,
+    onDateSelected: (LocalDate) -> Unit,
+) {
+    val context = LocalContext.current
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(AppColors.Navy)
+                .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
+                .testTag(tag)
+                .clickable {
+                    val initial = day ?: LocalDate.now()
+                    DatePickerDialog(
+                        context,
+                        { _, year, month, dayOfMonth -> onDateSelected(LocalDate.of(year, month + 1, dayOfMonth)) },
+                        initial.year,
+                        initial.monthValue - 1,
+                        initial.dayOfMonth,
+                    ).show()
+                }.padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, color = AppColors.TextSecondary, fontSize = 13.sp)
+        Text(
+            day?.let { marathonDateText(it.toString()) } ?: stringResource(R.string.marathon_select_date),
+            color = AppColors.Mint,
+            fontSize = 13.sp,
+        )
+    }
+}
+
+@Composable
+internal fun marathonDateText(iso: String): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(iso, locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(LocalDate.parse(iso))
+    }
+}
+
+@Composable
+internal fun marathonDateRange(
+    start: String?,
+    end: String?,
+): String? = if (start != null && end != null) "${marathonDateText(start)} – ${marathonDateText(end)}" else null
+
+@Composable
+private fun marathonRaceLabel(race: MarathonRace): String =
+    when (race) {
+        MarathonRace.TOKYO -> stringResource(R.string.marathon_tokyo)
+        MarathonRace.BOSTON -> stringResource(R.string.marathon_boston)
+        MarathonRace.LONDON -> stringResource(R.string.marathon_london)
+        MarathonRace.CAPE_TOWN -> stringResource(R.string.marathon_cape_town)
+        MarathonRace.SYDNEY -> stringResource(R.string.marathon_sydney)
+        MarathonRace.BERLIN -> stringResource(R.string.marathon_berlin)
+        MarathonRace.CHICAGO -> stringResource(R.string.marathon_chicago)
+        MarathonRace.NEW_YORK -> stringResource(R.string.marathon_new_york)
+        MarathonRace.CUSTOM -> stringResource(R.string.marathon_custom)
+    }
+
+@Composable
 private fun marathonResultContent(
     vm: MarathonPlanViewModel,
     marathonPlan: MarathonPlan,
@@ -455,7 +545,11 @@ private fun marathonResultContent(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                marathonPlan.race + " · " + marathonPlan.planProfile,
+                                (
+                                    MarathonRace.entries.firstOrNull { it.raceName == marathonPlan.race }?.let {
+                                        marathonRaceLabel(it)
+                                    } ?: marathonPlan.race
+                                ) + " · " + marathonPlan.planProfile,
                                 color = AppColors.Mint,
                                 fontSize = 13.sp,
                             )
@@ -464,6 +558,9 @@ private fun marathonResultContent(
                                 color = AppColors.TextSecondary,
                                 fontSize = 12.sp,
                             )
+                            marathonDateRange(marathonPlan.startDate, marathonPlan.raceDate)?.let {
+                                Text(it, color = AppColors.Mint, fontSize = 13.sp, modifier = Modifier.testTag("marathon_schedule_dates"))
+                            }
                         }
                     }
                 }
@@ -679,10 +776,18 @@ private fun marathonWeekCard(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(phaseName, color = AppColors.TextSecondary, fontSize = 12.sp)
+                marathonDateRange(week.startDate, week.endDate)?.let {
+                    Text(it, color = AppColors.TextSecondary, fontSize = 12.sp)
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("${week.targetKm.toInt()} km", color = AppColors.Mint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        stringResource(R.string.marathon_distance, week.targetKm),
+                        color = AppColors.Mint,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     Text(
                         stringResource(R.string.long_run, week.longRunKm),
                         color = AppColors.TextSecondary,
@@ -761,16 +866,21 @@ private fun marathonworkoutCard(workout: PlannedWorkout) {
         }
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(workout.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                marathonCategoryPill(workout.category, color)
-                intensityPill(workout.intensity)
+            val isRace = workout.category == "Race" && workout.scheduledDate != null
+            val title = if (isRace) stringResource(R.string.marathon_race_session) else workout.title
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            workout.scheduledDate?.let { Text(marathonDateText(it), color = AppColors.Mint, fontSize = 12.sp) }
+            if (!isRace) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    marathonCategoryPill(workout.category, color)
+                    intensityPill(workout.intensity)
+                }
             }
-            Text(workout.details, color = AppColors.TextSecondary, fontSize = 11.sp, lineHeight = 15.sp)
+            if (workout.details.isNotBlank()) Text(workout.details, color = AppColors.TextSecondary, fontSize = 11.sp, lineHeight = 15.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 workout.distanceKm?.let {
                     Text(
-                        "${it}${stringResource(R.string.km_unit)}",
+                        stringResource(R.string.marathon_distance, it),
                         color = AppColors.Cyan,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -788,7 +898,7 @@ private fun marathonworkoutCard(workout: PlannedWorkout) {
             workout.coachingFocus?.let {
                 Text(stringResource(R.string.focus_prefix, it), color = AppColors.Mint, fontSize = 10.sp, fontWeight = FontWeight.Medium)
             }
-            Text(workout.purpose, color = AppColors.TextMuted, fontSize = 10.sp, lineHeight = 13.sp)
+            if (workout.purpose.isNotBlank()) Text(workout.purpose, color = AppColors.TextMuted, fontSize = 10.sp, lineHeight = 13.sp)
         }
     }
 }

@@ -574,6 +574,20 @@ class AppViewModel
             }
         }
 
+        fun saveGeneratedMarathon(
+            plan: TrainingPlanResponse,
+            weeklyKm: Double,
+            account: String?,
+        ): Boolean {
+            if (currentAccountId != account) return false
+            if (account != null) {
+                planType = "marathon"
+                planState = PlanState.Success(plan)
+                persistActivePlan(plan, "Marathon", weeklyKm)
+            }
+            return true
+        }
+
         private fun persistActivePlan(
             plan: TrainingPlanResponse,
             target: String,

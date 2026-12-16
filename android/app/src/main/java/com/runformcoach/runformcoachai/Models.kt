@@ -144,6 +144,7 @@ data class PlannedWorkout(
     @SerializedName("distance_km") val distanceKm: Double?,
     @SerializedName("duration_minutes") val durationMinutes: Int?,
     @SerializedName("coaching_focus") val coachingFocus: String?,
+    @SerializedName("scheduled_date") val scheduledDate: String? = null,
 )
 
 data class TrainingPlanResponse(
@@ -160,7 +161,7 @@ data class TrainingPlanResponse(
 
 // ── Marathon Plan Models ──────────────────────────────────────────────────────
 
-/** A full marathon training block (12–16 weeks). */
+/** A full marathon training block, optionally scheduled between two calendar dates. */
 data class MarathonPlan(
     val race: String,
     @SerializedName("plan_profile") val planProfile: String,
@@ -168,6 +169,8 @@ data class MarathonPlan(
     val weeks: List<MarathonPlanWeek>,
     @SerializedName("course_profile") val courseProfile: String? = null,
     @SerializedName("elevation_note") val elevationNote: String? = null,
+    @SerializedName("start_date") val startDate: String? = null,
+    @SerializedName("race_date") val raceDate: String? = null,
 )
 
 interface PlanWeek {
@@ -189,6 +192,8 @@ data class MarathonPlanWeek(
     override val notes: String? = null,
     @SerializedName("key_workout") val keyWorkout: String? = null,
     @SerializedName("terrain_focus") val terrainFocus: String? = null,
+    @SerializedName("start_date") val startDate: String? = null,
+    @SerializedName("end_date") val endDate: String? = null,
 ) : PlanWeek
 
 // ── Race Plan Models (5K / 10K / Half Marathon) ──────────────────────────────
@@ -223,19 +228,6 @@ data class MarathonPhaseLink(
     val startLongRunKm: Double,
     val endLongRunKm: Double,
 )
-
-// ── Marathon Majors ───────────────────────────────────────────────────────────
-
-val MARATHON_MAJORS =
-    listOf(
-        "Berlin",
-        "Boston",
-        "Chicago",
-        "London",
-        "New York City",
-        "Tokyo",
-        "Custom",
-    )
 
 // ── Training Level ────────────────────────────────────────────────────────────
 
