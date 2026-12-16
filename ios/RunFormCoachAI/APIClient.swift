@@ -6,7 +6,7 @@ final class APIClient {
     private static let baseRetryDelay: TimeInterval = 0.5
 
     /// Resolved base URL — throws if not configured, instead of fatalError.
-    private static func resolvedBaseURL() throws -> URL {
+    static func resolvedBaseURL() throws -> URL {
         if let urlString = Bundle.main.object(forInfoDictionaryKey: "BACKEND_BASE_URL") as? String,
            !urlString.isEmpty,
            let url = URL(string: urlString) {

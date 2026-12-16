@@ -44,6 +44,13 @@ final class AppStore: ObservableObject {
         history.first?.result.confidence
     }
 
+    @Published private(set) var savedDataSyncFailed = false
+    private var recordSession = UUID()
+    private var syncingRecords = false
+    private var refreshRecordsAgain = false
+    private var accountRecords: [String: AccountRecordCacheItem] = [:]
+    private let recordCacheKey = "account.record.sync.v1"
+
     private var profileRequestRevision = 0
     @Published private(set) var isSavingProfile = false
 
@@ -116,6 +123,7 @@ final class AppStore: ObservableObject {
         loadSavedPlans()
         loadNextWeekPlan()
         loadManualNextWeekPlan()
+        startAccountRecordSync()
     }
 
     func buildDefaultManualNextWeekPlan(referenceDate: Date = Date()) -> ManualNextWeekPlan {
@@ -161,7 +169,11 @@ final class AppStore: ObservableObject {
             updatedAt: now,
             days: days
         )
+        if let plan = manualNextWeekPlan {
+            queueRecord(.manualPlan, "current", date: plan.updatedAt, fields: .init(manualPlan: plan))
+        }
         saveManualNextWeekPlanToStorage()
+        refreshAccountRecords()
     }
 
     func addHistory(result: AnalysisResponse, videoURL: URL?) {
@@ -173,18 +185,26 @@ final class AppStore: ObservableObject {
             feedback: nil
         )
         history.insert(item, at: 0)
+        queueHistoryRecord(item)
         saveHistory()
+        refreshAccountRecords()
     }
 
     func updateFeedback(for itemID: UUID, feedback: AnalysisFeedback) {
         guard let index = history.firstIndex(where: { $0.id == itemID }) else { return }
         history[index].feedback = feedback
+        queueRecord(.history, itemID.uuidString.lowercased(), date: history[index].createdAt, fields: .init(feedback: feedback))
         saveHistory()
+        refreshAccountRecords()
     }
 
     func clearHistory() {
+        for item in history {
+            queueRecord(.history, item.id.uuidString.lowercased(), date: item.createdAt, fields: nil)
+        }
         history.removeAll()
         saveHistory()
+        refreshAccountRecords()
     }
 
     func savePlan(_ plan: TrainingPlanResponse, target: String, weeklyKm: Double) {
@@ -196,7 +216,9 @@ final class AppStore: ObservableObject {
             plan: plan
         )
         savedPlans.insert(item, at: 0)
+        queuePlanRecord(item)
         saveSavedPlans()
+        refreshAccountRecords()
     }
 
     /// Auto-called after plan generation. Sets nextWeekPlan AND adds to history.
@@ -209,19 +231,26 @@ final class AppStore: ObservableObject {
             plan: plan
         )
         nextWeekPlan = item
+        queuePlanRecord(item)
+        queueRecord(.activePlan, "current", date: item.createdAt, fields: .init(planId: item.id.uuidString.lowercased()))
         saveNextWeekPlan()
-        // Also insert into saved plans history (deduplicate by replacing same target on same day)
-        savedPlans.removeAll {
-            $0.target == target &&
-            Calendar.current.isDate($0.createdAt, inSameDayAs: item.createdAt)
-        }
+        // Keep earlier records available across devices. The active selection identifies this generation.
         savedPlans.insert(item, at: 0)
         saveSavedPlans()
+        refreshAccountRecords()
     }
 
     func deleteSavedPlan(id: UUID) {
+        guard let item = savedPlans.first(where: { $0.id == id }) else { return }
+        queueRecord(.plan, id.uuidString.lowercased(), date: item.createdAt, fields: nil)
         savedPlans.removeAll { $0.id == id }
+        if nextWeekPlan?.id == id {
+            nextWeekPlan = nil
+            queueRecord(.activePlan, "current", date: .now, fields: nil)
+            saveNextWeekPlan()
+        }
         saveSavedPlans()
+        refreshAccountRecords()
     }
 
     // MARK: - Workout logging
@@ -235,6 +264,7 @@ final class AppStore: ObservableObject {
             savedPlans[idx].workoutLogs[workoutID] = status
             saveSavedPlans()
         }
+        queueWorkoutLogs(planId: planID)
     }
 
     func workoutStatus(planID: UUID, workoutID: String) -> WorkoutStatus? {
@@ -253,6 +283,19 @@ final class AppStore: ObservableObject {
             savedPlans[idx].workoutLogs.removeValue(forKey: workoutID)
             saveSavedPlans()
         }
+        queueWorkoutLogs(planId: planID)
+    }
+
+    private func queueWorkoutLogs(planId: UUID) {
+        let item = savedPlans.first { $0.id == planId } ?? nextWeekPlan.flatMap { $0.id == planId ? $0 : nil }
+        guard let item else { return }
+        let id = planId.uuidString.lowercased()
+        if accountRecords[recordKey(.plan, id)] == nil {
+            queuePlanRecord(item)
+        } else {
+            queueRecord(.plan, id, date: item.createdAt, fields: .init(workoutLogs: item.workoutLogs))
+        }
+        refreshAccountRecords()
     }
 
     // MARK: - Challenges
@@ -362,6 +405,7 @@ final class AppStore: ObservableObject {
         profileRequestRevision += 1
         isSavingProfile = false
         Task { await refreshRemoteProfile() }
+        startAccountRecordSync()
     }
 
     func refreshRemoteProfile() async {
@@ -408,6 +452,11 @@ final class AppStore: ObservableObject {
     }
 
     func signOut() {
+        recordSession = UUID()
+        syncingRecords = false
+        refreshRecordsAgain = false
+        savedDataSyncFailed = false
+        accountRecords = [:]
         accessToken = nil
         currentUser = nil
         stravaStatus = nil
@@ -474,8 +523,10 @@ final class AppStore: ObservableObject {
     }
 
     private func saveNextWeekPlan() {
-        guard let item = nextWeekPlan,
-              let data = try? encoder.encode(item) else { return }
+        guard let item = nextWeekPlan, let data = try? encoder.encode(item) else {
+            UserDefaults.standard.removeObject(forKey: accountKey(nextWeekPlanKey))
+            return
+        }
         UserDefaults.standard.set(data, forKey: accountKey(nextWeekPlanKey))
     }
 
@@ -489,8 +540,240 @@ final class AppStore: ObservableObject {
     }
 
     private func saveManualNextWeekPlanToStorage() {
-        guard let item = manualNextWeekPlan,
-              let data = try? encoder.encode(item) else { return }
+        guard let item = manualNextWeekPlan, let data = try? encoder.encode(item) else {
+            UserDefaults.standard.removeObject(forKey: accountKey(manualNextWeekPlanKey))
+            return
+        }
         UserDefaults.standard.set(data, forKey: accountKey(manualNextWeekPlanKey))
+    }
+}
+
+extension AppStore {
+    func refreshAccountRecords() {
+        guard let token = accessToken, currentUser?.id == appUserID else { return }
+        if syncingRecords {
+            refreshRecordsAgain = true
+            return
+        }
+
+        let session = recordSession
+        let account = appUserID
+        syncingRecords = true
+        Task {
+            defer {
+                if recordSession == session { syncingRecords = false }
+            }
+            do {
+                repeat {
+                    refreshRecordsAgain = false
+                    prepareExistingRecords()
+                    var conflict = false
+                    for collection in RecordCollection.allCases {
+                        if try await syncRecords(collection, token: token, account: account, session: session) {
+                            conflict = true
+                        }
+                    }
+                    guard session == recordSession else { return }
+                    savedDataSyncFailed = conflict
+                } while refreshRecordsAgain
+            } catch {
+                if session == recordSession && !(error is CancellationError) {
+                    savedDataSyncFailed = true
+                }
+            }
+        }
+    }
+
+    private func startAccountRecordSync() {
+        recordSession = UUID()
+        syncingRecords = false
+        refreshRecordsAgain = false
+        savedDataSyncFailed = false
+        let stored = UserDefaults.standard.data(forKey: accountKey(recordCacheKey))
+        accountRecords = stored.flatMap { try? decoder.decode([String: AccountRecordCacheItem].self, from: $0) } ?? [:]
+        refreshAccountRecords()
+    }
+
+    private func persistRecordCache() {
+        guard let data = try? encoder.encode(accountRecords) else { return }
+        UserDefaults.standard.set(data, forKey: accountKey(recordCacheKey))
+    }
+
+    private func recordKey(_ collection: RecordCollection, _ id: String) -> String {
+        collection.rawValue + "/" + id
+    }
+
+    private func prepareExistingRecords() {
+        for item in history where accountRecords[recordKey(.history, item.id.uuidString.lowercased())] == nil {
+            queueHistoryRecord(item)
+        }
+        for item in savedPlans where accountRecords[recordKey(.plan, item.id.uuidString.lowercased())] == nil {
+            queuePlanRecord(item)
+        }
+        if let plan = nextWeekPlan, accountRecords[recordKey(.activePlan, "current")] == nil {
+            if accountRecords[recordKey(.plan, plan.id.uuidString.lowercased())] == nil {
+                queuePlanRecord(plan)
+            }
+            queueRecord(.activePlan, "current", date: plan.createdAt, fields: .init(planId: plan.id.uuidString.lowercased()), legacyImport: true)
+        }
+        if let manual = manualNextWeekPlan, accountRecords[recordKey(.manualPlan, "current")] == nil {
+            queueRecord(.manualPlan, "current", date: manual.updatedAt, fields: .init(manualPlan: manual), legacyImport: true)
+        }
+    }
+
+    private func queueHistoryRecord(_ item: AnalysisHistoryItem) {
+        queueRecord(.history, item.id.uuidString.lowercased(), date: item.createdAt, fields: .history(item))
+    }
+
+    private func queuePlanRecord(_ item: SavedPlan) {
+        queueRecord(.plan, item.id.uuidString.lowercased(), date: item.createdAt, fields: .plan(item))
+    }
+
+    private func queueRecord(_ collection: RecordCollection, _ recordId: String, date: Date, fields: AccountRecordFields?, legacyImport: Bool = false) {
+        guard accessToken != nil, currentUser?.id == appUserID else { return }
+        let key = recordKey(collection, recordId)
+        var item = accountRecords[key] ?? AccountRecordCacheItem()
+        let combined = fields.map { item.pending?.fields?.merged(with: $0) ?? $0 }
+        item.pending = PendingAccountRecord(
+            id: UUID(),
+            expectedRevision: item.revision,
+            createdAt: Int64((date.timeIntervalSince1970 * 1_000).rounded()),
+            fields: combined,
+            delete: fields == nil,
+            isLegacyImport: legacyImport
+        )
+        accountRecords[key] = item
+        persistRecordCache()
+    }
+
+    private func syncRecords(
+        _ collection: RecordCollection,
+        token: String,
+        account: String,
+        session: UUID
+    ) async throws -> Bool {
+        let prefix = collection.rawValue + "/"
+        let keys = accountRecords.keys.filter { $0.hasPrefix(prefix) && accountRecords[$0]?.pending != nil }.sorted()
+        var conflict = false
+
+        for key in keys {
+            try requireRecordsSession(account: account, token: token, session: session)
+            guard let pending = accountRecords[key]?.pending else { continue }
+            let id = String(key.dropFirst(prefix.count))
+            do {
+                let response = try await APIClient.shared.writeAccountRecord(collection, recordId: id, pending: pending, token: token)
+                try requireRecordsSession(account: account, token: token, session: session)
+                var item = accountRecords[key] ?? AccountRecordCacheItem()
+                item.revision = response.revision
+                if item.pending?.id == pending.id {
+                    item.pending = nil
+                    applyAccountRecord(response, for: collection)
+                } else {
+                    item.pending = item.pending?.afterAcknowledging(revision: response.revision)
+                }
+                accountRecords[key] = item
+                persistRecordCache()
+            } catch APIError.server(_, 409) {
+                try requireRecordsSession(account: account, token: token, session: session)
+                if pending.isLegacyImport, accountRecords[key]?.pending?.id == pending.id {
+                    accountRecords[key] = AccountRecordCacheItem()
+                    persistRecordCache()
+                } else {
+                    conflict = true
+                }
+            }
+        }
+
+        var cursor: String?
+        repeat {
+            try requireRecordsSession(account: account, token: token, session: session)
+            let page = try await APIClient.shared.fetchAccountRecords(collection, after: cursor, token: token)
+            try requireRecordsSession(account: account, token: token, session: session)
+            for record in page.records {
+                let key = recordKey(collection, record.recordId)
+                let cached = accountRecords[key]
+                let finalDeletion = record.fields == nil && (collection == .history || collection == .plan)
+                if (cached?.pending == nil || finalDeletion) && (cached?.revision ?? 0) <= record.revision {
+                    applyAccountRecord(record, for: collection)
+                    accountRecords[key] = AccountRecordCacheItem(revision: record.revision)
+                }
+            }
+            persistRecordCache()
+            if let next = page.nextAfter, cursor == next {
+                throw APIError.server("Invalid account records cursor.")
+            }
+            cursor = page.nextAfter
+        } while cursor != nil
+        return conflict
+    }
+
+    private func requireRecordsSession(account: String, token: String, session: UUID) throws {
+        guard recordSession == session, currentUser?.id == account, accessToken == token else {
+            throw CancellationError()
+        }
+        try Task.checkCancellation()
+    }
+
+    private func applyAccountRecord(_ record: AccountRecordVersion, for collection: RecordCollection) {
+        switch collection {
+        case .history:
+            guard let id = UUID(uuidString: record.recordId) else { return }
+            if let fields = record.fields {
+                guard let result = fields.result else { return }
+                let item = AnalysisHistoryItem(
+                    id: id,
+                    createdAt: record.date,
+                    videoFilename: fields.videoFilename ?? "running-video",
+                    result: result,
+                    feedback: fields.feedback
+                )
+                if let index = history.firstIndex(where: { $0.id == id }) {
+                    history[index] = item
+                } else {
+                    history.append(item)
+                }
+                history.sort { $0.createdAt > $1.createdAt }
+            } else {
+                history.removeAll { $0.id == id }
+            }
+            saveHistory()
+        case .plan:
+            guard let id = UUID(uuidString: record.recordId) else { return }
+            if let fields = record.fields {
+                guard let plan = fields.plan else { return }
+                let item = SavedPlan(
+                    id: id,
+                    createdAt: record.date,
+                    target: fields.target ?? plan.racePlan?.target ?? (plan.marathonPlan == nil ? "General Fitness" : "Marathon"),
+                    weeklyKm: fields.weeklyKm ?? plan.plannedWeeklyKm,
+                    plan: plan,
+                    workoutLogs: fields.workoutLogs ?? [:]
+                )
+                if let index = savedPlans.firstIndex(where: { $0.id == id }) {
+                    savedPlans[index] = item
+                } else {
+                    savedPlans.append(item)
+                }
+                savedPlans.sort { $0.createdAt > $1.createdAt }
+                if nextWeekPlan?.id == id {
+                    nextWeekPlan = item
+                    saveNextWeekPlan()
+                }
+            } else {
+                savedPlans.removeAll { $0.id == id }
+                if nextWeekPlan?.id == id {
+                    nextWeekPlan = nil
+                    saveNextWeekPlan()
+                }
+            }
+            saveSavedPlans()
+        case .activePlan:
+            let id = (record.fields?.planId).flatMap { UUID(uuidString: $0) }
+            nextWeekPlan = savedPlans.first { $0.id == id }
+            saveNextWeekPlan()
+        case .manualPlan:
+            manualNextWeekPlan = record.fields?.manualPlan
+            saveManualNextWeekPlanToStorage()
+        }
     }
 }

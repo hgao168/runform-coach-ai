@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var statusMessage: String?
     @State private var videoMode: VideoMode = .side
     @State private var selectedTab = 0
+    @EnvironmentObject private var accountSyncStore: AppStore
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -36,6 +37,17 @@ struct ContentView: View {
             ProfileView()
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
                 .tag(4)
+        }
+        .onChange(of: selectedTab) { tab in
+            if tab == 1 || tab == 3 { accountSyncStore.refreshAccountRecords() }
+        }
+        .safeAreaInset(edge: .top) {
+            if (selectedTab == 1 || selectedTab == 3) && accountSyncStore.savedDataSyncFailed {
+                Button("Could not sync history or plans. Retry") {
+                    accountSyncStore.refreshAccountRecords()
+                }
+                .accessibilityIdentifier("saved_data_sync_retry")
+            }
         }
         .tint(AppTheme.mint)
         .preferredColorScheme(.dark)
