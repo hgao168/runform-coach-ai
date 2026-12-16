@@ -135,7 +135,7 @@ struct ProfileUpdate: Codable {
     let legLengthCm: Double?
     let dateOfBirth: String?
     let weeklyExerciseHours: Double?
-    let email: String
+    let email: String?
 
     enum CodingKeys: String, CodingKey {
         case iosUserId = "ios_user_id"
@@ -156,6 +156,59 @@ struct ProfileUpdate: Codable {
         case dateOfBirth = "date_of_birth"
         case weeklyExerciseHours = "weekly_exercise_hours"
         case email
+    }
+
+    static func changes(for userID: String, from baseline: TesterProfile, to edited: TesterProfile) -> ProfileUpdate {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .current
+        let baselineDate = baseline.dateOfBirth.map { formatter.string(from: $0) }
+        let editedDate = edited.dateOfBirth.map { formatter.string(from: $0) }
+        return ProfileUpdate(
+            iosUserId: userID,
+            firstName: edited.firstName != baseline.firstName ? edited.firstName : nil,
+            lastName: edited.lastName != baseline.lastName ? edited.lastName : nil,
+            nickname: edited.nickname != baseline.nickname ? edited.nickname : nil,
+            level: edited.level != baseline.level ? edited.level.rawValue : nil,
+            weeklyMileageKm: edited.weeklyMileageKm != baseline.weeklyMileageKm ? edited.weeklyMileageKm : nil,
+            runningDaysPerWeek: edited.runningDaysPerWeek != baseline.runningDaysPerWeek ? edited.runningDaysPerWeek : nil,
+            heightCm: edited.heightCm != baseline.heightCm ? edited.heightCm : nil,
+            weightKg: edited.weightKg != baseline.weightKg ? edited.weightKg : nil,
+            target: edited.target != baseline.target ? edited.target : nil,
+            injuryNote: edited.injuryNote != baseline.injuryNote ? edited.injuryNote : nil,
+            gender: edited.gender != baseline.gender ? edited.gender.rawValue : nil,
+            shoeSize: edited.shoeSize != baseline.shoeSize ? edited.shoeSize : nil,
+            shoeBrandModel: edited.shoeBrandModel != baseline.shoeBrandModel ? edited.shoeBrandModel : nil,
+            legLengthCm: edited.legLengthCm != baseline.legLengthCm ? edited.legLengthCm : nil,
+            dateOfBirth: editedDate != baselineDate ? editedDate : nil,
+            weeklyExerciseHours: edited.weeklyExerciseHours != baseline.weeklyExerciseHours ? edited.weeklyExerciseHours : nil,
+            email: nil
+        )
+    }
+
+    func applying(to cached: TesterProfile) -> TesterProfile {
+        var profile = cached
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .current
+        profile.firstName = firstName ?? profile.firstName
+        profile.lastName = lastName ?? profile.lastName
+        profile.nickname = nickname ?? profile.nickname
+        profile.level = level.flatMap(RunnerLevel.init(rawValue:)) ?? profile.level
+        profile.weeklyMileageKm = weeklyMileageKm ?? profile.weeklyMileageKm
+        profile.runningDaysPerWeek = runningDaysPerWeek ?? profile.runningDaysPerWeek
+        profile.heightCm = heightCm ?? profile.heightCm
+        profile.weightKg = weightKg ?? profile.weightKg
+        profile.target = target ?? profile.target
+        profile.injuryNote = injuryNote ?? profile.injuryNote
+        profile.gender = gender.flatMap(ProfileGender.init(rawValue:)) ?? profile.gender
+        profile.shoeSize = shoeSize ?? profile.shoeSize
+        profile.shoeBrandModel = shoeBrandModel ?? profile.shoeBrandModel
+        profile.legLengthCm = legLengthCm ?? profile.legLengthCm
+        profile.dateOfBirth = dateOfBirth.flatMap { formatter.date(from: $0) } ?? profile.dateOfBirth
+        profile.weeklyExerciseHours = weeklyExerciseHours ?? profile.weeklyExerciseHours
+        profile.email = email ?? profile.email
+        return profile
     }
 }
 
