@@ -204,6 +204,9 @@ data class RacePlan(
     val level: String,
     @SerializedName("total_weeks") val totalWeeks: Int,
     val weeks: List<RacePlanWeek>,
+    @SerializedName("race_name") val raceName: String? = null,
+    @SerializedName("start_date") val startDate: String? = null,
+    @SerializedName("race_date") val raceDate: String? = null,
 )
 
 /** One week inside a race training block. */
@@ -215,6 +218,8 @@ data class RacePlanWeek(
     override val workouts: List<PlannedWorkout> = emptyList(),
     override val notes: String? = null,
     @SerializedName("key_workout") val keyWorkout: String? = null,
+    @SerializedName("start_date") val startDate: String? = null,
+    @SerializedName("end_date") val endDate: String? = null,
 ) : PlanWeek
 
 /** Phase boundary helper (computed locally). */

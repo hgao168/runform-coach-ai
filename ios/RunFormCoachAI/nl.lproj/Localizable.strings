@@ -350,3 +350,9 @@
 "Berlin" = "Berlijn";
 "Chicago" = "Chicago";
 "New York City" = "New York";
+
+// Race calendar
+"Race name" = "Wedstrijdnaam";
+"Race schedule" = "Wedstrijdschema";
+"Choose a start date before the race and within 24 calendar weeks of it." = "Kies een startdatum vóór en binnen 24 kalenderweken van de wedstrijd.";
+"Race-pace session" = "Wedstrijdtempotraining";

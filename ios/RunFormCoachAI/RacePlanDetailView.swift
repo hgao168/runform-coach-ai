@@ -31,7 +31,7 @@ struct RacePlanDetailView: View {
     }
 
     private func buildDisplayWorkouts(for week: RacePlanWeek) -> [PlannedWorkout] {
-        guard isLastWeek(week) else { return week.workouts }
+        guard week.startDate == nil, isLastWeek(week) else { return week.workouts }
         return week.workouts.map { workout in
             guard workout.day.lowercased().contains("sun") else { return workout }
             let raceLabel: String
@@ -68,6 +68,11 @@ struct RacePlanDetailView: View {
                                 Text("\(planBlock.level) • \(planBlock.totalWeeks) weeks")
                                     .font(.caption.bold())
                                     .foregroundStyle(AppTheme.mint)
+                                if let name = planBlock.raceName { Text(name).foregroundStyle(.white) }
+                                if let start = planBlock.startDate.flatMap(MarathonDay.init(iso:)),
+                                   let race = planBlock.raceDate.flatMap(MarathonDay.init(iso:)) {
+                                    Text(MarathonCalendar.displayRange(start, race)).foregroundStyle(.white)
+                                }
                                 Text("Base → BuildUp → Peak → Taper periodization.")
                                     .font(.caption)
                                     .foregroundStyle(.white.opacity(0.72))
@@ -85,7 +90,7 @@ struct RacePlanDetailView: View {
 
                                     ForEach(group.weeks) { week in
                                         let isRace = isLastWeek(week)
-                                        let displayTargetKm = isRace ? raceDistanceKm : week.targetKm
+                                        let displayTargetKm = isRace && week.startDate == nil ? raceDistanceKm : week.targetKm
 
                                         VStack(alignment: .leading, spacing: 6) {
                                             HStack {
@@ -119,6 +124,11 @@ struct RacePlanDetailView: View {
                                                     .font(.caption)
                                                     .foregroundStyle(.white.opacity(0.66))
                                             }
+                                            if let first = week.startDate.flatMap(MarathonDay.init(iso:)),
+                                               let last = week.endDate.flatMap(MarathonDay.init(iso:)) {
+                                                Text(MarathonCalendar.displayRange(first, last))
+                                                    .font(.caption).foregroundStyle(.white.opacity(0.72))
+                                            }
                                             Text(week.keyWorkout)
                                                 .font(.caption)
                                                 .foregroundStyle(.white.opacity(0.78))
@@ -130,12 +140,14 @@ struct RacePlanDetailView: View {
                                                         .foregroundStyle(AppTheme.mint)
                                                     ForEach(buildDisplayWorkouts(for: week), id: \.id) { workout in
                                                         HStack(alignment: .top, spacing: 6) {
-                                                            Text(workout.day)
+                                                            Text(workout.scheduledDate.flatMap(MarathonDay.init(iso:))?.display ?? workout.day)
                                                                 .font(.caption2.bold())
                                                                 .foregroundStyle(.white)
-                                                                .frame(width: 28, alignment: .leading)
+                                                                .frame(width: workout.scheduledDate == nil ? 28 : 90, alignment: .leading)
                                                             VStack(alignment: .leading, spacing: 2) {
-                                                                Text("\(workout.title) • \(workout.distanceKm ?? 0, specifier: "%.1f") km")
+                                                                let title = workout.category == "Quality" && workout.title == "Race-pace session"
+                                                                    ? String(localized: "Race-pace session") : workout.title
+                                                                Text("\(title) • \(workout.distanceKm ?? 0, specifier: "%.1f") km")
                                                                     .font(.caption2.bold())
                                                                     .foregroundStyle(.white.opacity(0.88))
                                                                 Text(workout.details)

@@ -119,8 +119,7 @@ fun planScreen(vm: AppViewModel) {
                     )
                 }
                 "race" -> {
-                    // Race plan placeholder – delegates to marathonplanScreen-style race view
-                    racePlanPlaceholder()
+                    racePlanScreen(vm, weeklyKmText = weeklyKmText, injuryFlag = injuryFlag, language = language)
                 }
                 else -> {
                     weeklyPlanContent(
@@ -200,31 +199,6 @@ private fun planTab(
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
-    }
-}
-
-// ── Race plan placeholder ─────────────────────────────────────────────────────
-
-@Composable
-private fun racePlanPlaceholder() {
-    Box(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                stringResource(R.string.race_plan_title),
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.race_plan_subtitle),
-                color = AppColors.TextSecondary,
-                fontSize = 14.sp,
-            )
-        }
     }
 }
 

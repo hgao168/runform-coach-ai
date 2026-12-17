@@ -346,3 +346,9 @@
 "Choose a start date before the race and within 52 weeks of it." = "Choose a start date before the race and within 52 weeks of it.";
 "Marathon Race" = "Marathon Race";
 "Marathon schedule" = "Marathon schedule";
+
+// Race calendar
+"Race name" = "Race name";
+"Race schedule" = "Race schedule";
+"Choose a start date before the race and within 24 calendar weeks of it." = "Choose a start date before the race and within 24 calendar weeks of it.";
+"Race-pace session" = "Race-pace session";

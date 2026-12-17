@@ -9,6 +9,10 @@ import com.runformcoach.runformcoachai.MarathonCalendar
 import com.runformcoach.runformcoachai.MarathonPlan
 import com.runformcoach.runformcoachai.MarathonPlanWeek
 import com.runformcoach.runformcoachai.MarathonRace
+import com.runformcoach.runformcoachai.RaceCalendar
+import com.runformcoach.runformcoachai.RacePlan
+import com.runformcoach.runformcoachai.RacePlanDates
+import com.runformcoach.runformcoachai.RacePlanWeek
 import com.runformcoach.runformcoachai.RunFormApi
 import com.runformcoach.runformcoachai.TrainingPlanResponse
 import kotlinx.coroutines.runBlocking
@@ -230,6 +234,46 @@ class AccountRecordSyncTest {
                 assertTrue(second.planDao().getAll("another-account").isEmpty())
             } finally {
                 second.close()
+            }
+        }
+
+    @Test
+    fun restoresDatedRaceNameAndSessionFromAnotherInstallation(): Unit =
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val server = RecordFixture()
+            val gson = Gson()
+            val user = "race-test-account"
+            val token = "test-token"
+            val dates = RacePlanDates("City 10K", LocalDate.of(2027, 3, 10), LocalDate.of(2027, 4, 19))
+            val template =
+                TrainingPlanResponse(
+                    summary = "10K",
+                    plannedWeeklyKm = 30.0,
+                    runningDays = 3,
+                    workouts = emptyList(),
+                    racePlan = RacePlan("10K", "Intermediate", 1, listOf(RacePlanWeek(1, "Taper", 12.0, 0.0))),
+                )
+            val plan = RaceCalendar.schedule(template, dates)
+            val first = Room.inMemoryDatabaseBuilder(context, RunFormDatabase::class.java).build()
+            val second = Room.inMemoryDatabaseBuilder(context, RunFormDatabase::class.java).build()
+            try {
+                val source = AccountRecordSync(first, server.api)
+                source.savePlan(
+                    SavedPlanEntity(userId = user, planJson = gson.toJson(plan), planType = "race", createdAt = 1767000000000),
+                    target = "10K",
+                    makeActive = true,
+                )
+                assertTrue(source.synchronize(user, token))
+                val added = AccountRecordSync(second, server.api)
+                assertTrue(added.synchronize(user, token))
+                val restored = requireNotNull(added.currentPlan(user))
+                assertEquals("race", restored.planType)
+                assertEquals(plan, gson.fromJson(restored.planJson, TrainingPlanResponse::class.java))
+                assertNull(added.currentPlan("another-account"))
+            } finally {
+                second.close()
+                first.close()
             }
         }
 

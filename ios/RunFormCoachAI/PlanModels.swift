@@ -190,10 +190,10 @@ struct TrainingPlanResponse: Codable, Equatable {
     let plannedWeeklyKm: Double
     let runningDays: Int
     let workouts: [PlannedWorkout]
-    let notes: [String]
+    var notes: [String]
     let connectedAnalysisUsed: Bool
     var marathonPlan: MarathonPlanBlock?
-    let racePlan: RacePlanBlock?
+    var racePlan: RacePlanBlock?
 
     enum CodingKeys: String, CodingKey {
         case summary
@@ -255,12 +255,14 @@ struct MarathonPlanBlock: Codable, Equatable {
 
 struct RacePlanWeek: Codable, Equatable, Identifiable {
     var id: Int { week }
-    let week: Int
-    let phase: String
-    let targetKm: Double
-    let longRunKm: Double
-    let keyWorkout: String
-    let workouts: [PlannedWorkout]
+    var week: Int
+    var phase: String
+    var targetKm: Double
+    var longRunKm: Double
+    var keyWorkout: String
+    var workouts: [PlannedWorkout]
+    var startDate: String? = nil
+    var endDate: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case week, phase
@@ -268,20 +270,28 @@ struct RacePlanWeek: Codable, Equatable, Identifiable {
         case longRunKm = "long_run_km"
         case keyWorkout = "key_workout"
         case workouts
+        case startDate = "start_date"
+        case endDate = "end_date"
     }
 }
 
 struct RacePlanBlock: Codable, Equatable {
-    let target: String
-    let totalWeeks: Int
-    let level: String
-    let weeks: [RacePlanWeek]
+    var target: String
+    var totalWeeks: Int
+    var level: String
+    var weeks: [RacePlanWeek]
+    var raceName: String? = nil
+    var startDate: String? = nil
+    var raceDate: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case target
         case totalWeeks = "total_weeks"
         case level
         case weeks
+        case raceName = "race_name"
+        case startDate = "start_date"
+        case raceDate = "race_date"
     }
 }
 
@@ -324,6 +334,8 @@ extension RacePlanWeek {
         longRunKm = try c.decode(Double.self, forKey: .longRunKm)
         keyWorkout = try c.decodeIfPresent(String.self, forKey: .keyWorkout) ?? ""
         workouts = try c.decode([PlannedWorkout].self, forKey: .workouts)
+        startDate = try c.decodeIfPresent(String.self, forKey: .startDate)
+        endDate = try c.decodeIfPresent(String.self, forKey: .endDate)
     }
 }
 

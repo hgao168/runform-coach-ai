@@ -350,3 +350,9 @@
 "Berlin" = "柏林";
 "Chicago" = "芝加哥";
 "New York City" = "纽约";
+
+// Race calendar
+"Race name" = "比赛名称";
+"Race schedule" = "比赛训练日程";
+"Choose a start date before the race and within 24 calendar weeks of it." = "请选择比赛前 24 个日历周内的开始日期。";
+"Race-pace session" = "比赛配速训练";
