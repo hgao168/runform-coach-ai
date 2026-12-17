@@ -190,7 +190,7 @@ struct TrainingPlanResponse: Codable, Equatable {
     let plannedWeeklyKm: Double
     let runningDays: Int
     let workouts: [PlannedWorkout]
-    let notes: [String]
+    var notes: [String]
     let connectedAnalysisUsed: Bool
     var marathonPlan: MarathonPlanBlock?
     var racePlan: RacePlanBlock?

@@ -65,6 +65,9 @@ enum RaceCalendar {
         block.startDate = start.iso
         block.raceDate = race.iso
         var result = template
+        if let sourceWeeks = template.racePlan?.totalWeeks, sourceWeeks != count {
+            result.notes.removeAll { $0.hasPrefix(String(sourceWeeks) + "-week ") }
+        }
         result.racePlan = block
         return result
     }

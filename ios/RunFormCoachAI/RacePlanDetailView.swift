@@ -145,7 +145,9 @@ struct RacePlanDetailView: View {
                                                                 .foregroundStyle(.white)
                                                                 .frame(width: workout.scheduledDate == nil ? 28 : 90, alignment: .leading)
                                                             VStack(alignment: .leading, spacing: 2) {
-                                                                Text("\(workout.title) • \(workout.distanceKm ?? 0, specifier: "%.1f") km")
+                                                                let title = workout.title == "Race-pace session"
+                                                                    ? String(localized: "Race-pace session") : workout.title
+                                                                Text("\(title) • \(workout.distanceKm ?? 0, specifier: "%.1f") km")
                                                                     .font(.caption2.bold())
                                                                     .foregroundStyle(.white.opacity(0.88))
                                                                 Text(workout.details)

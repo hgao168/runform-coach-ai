@@ -545,19 +545,21 @@ struct PlanBuilderView: View {
                     .tint(AppTheme.mint)
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Plan Duration")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
-                    let durationOptions = _getDurationOptionsForTarget(target, level: trainingLevel)
-                    Picker("Plan duration", selection: $planDurationWeeks) {
-                        Text("Auto").tag(Int?.none)
-                        ForEach(durationOptions, id: \.self) { weeks in
-                            Text("\(weeks) weeks").tag(Int?(weeks))
+                if RaceCalendar.distance(target.rawValue) == nil {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Plan Duration")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.6))
+                        let durationOptions = _getDurationOptionsForTarget(target, level: trainingLevel)
+                        Picker("Plan duration", selection: $planDurationWeeks) {
+                            Text("Auto").tag(Int?.none)
+                            ForEach(durationOptions, id: \.self) { weeks in
+                                Text("\(weeks) weeks").tag(Int?(weeks))
+                            }
                         }
+                        .pickerStyle(.menu)
+                        .tint(AppTheme.mint)
                     }
-                    .pickerStyle(.menu)
-                    .tint(AppTheme.mint)
                 }
 
                 if target == .marathon {
