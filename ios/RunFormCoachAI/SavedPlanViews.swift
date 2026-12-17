@@ -64,6 +64,7 @@ struct SavedPlansView: View {
 struct SavedPlanDetailView: View {
     let saved: SavedPlan
     @State private var showMarathonSchedule = false
+    @State private var showRaceSchedule = false
 
     var body: some View {
         ZStack {
@@ -80,6 +81,11 @@ struct SavedPlanDetailView: View {
                         .buttonStyle(GradientButtonStyle())
                         .accessibilityIdentifier("saved_marathon_schedule")
                     }
+                    if saved.plan.racePlan != nil {
+                        Button("Race schedule") { showRaceSchedule = true }
+                            .buttonStyle(GradientButtonStyle())
+                            .accessibilityIdentifier("saved_race_schedule")
+                    }
                     TrainingPlanResultView(plan: saved.plan, planID: saved.id)
                 }
                 .padding(.horizontal, 18)
@@ -90,6 +96,9 @@ struct SavedPlanDetailView: View {
             if let block = saved.plan.marathonPlan {
                 MarathonPlanDetailView(planBlock: block) { _ in }
             }
+        }
+        .sheet(isPresented: $showRaceSchedule) {
+            if let block = saved.plan.racePlan { RacePlanDetailView(planBlock: block) { _ in } }
         }
         .navigationTitle(saved.target)
         .navigationBarTitleDisplayMode(.inline)
