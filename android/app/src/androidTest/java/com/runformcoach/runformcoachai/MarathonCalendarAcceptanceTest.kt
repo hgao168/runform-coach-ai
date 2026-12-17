@@ -1,7 +1,11 @@
 package com.runformcoach.runformcoachai
 
+import android.content.res.Configuration
 import android.view.View
 import android.widget.DatePicker
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.lang.reflect.Proxy
 import java.time.LocalDate
+import java.util.Locale
 
 class MarathonCalendarAcceptanceTest {
     @get:Rule
@@ -115,6 +120,35 @@ class MarathonCalendarAcceptanceTest {
                 request,
             )
         }
+    }
+
+    @Test
+    fun datedRaceNameIsPreservedWhenTitleAlsoMatchesWorkoutCopy() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val chinese = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.CHINA) })
+        val workout =
+            PlannedWorkout(
+                day = "Mon",
+                title = "Race-pace session",
+                category = "Race",
+                intensity = "race",
+                details = "",
+                purpose = "",
+                distanceKm = 10.0,
+                durationMinutes = null,
+                coachingFocus = null,
+                scheduledDate = "2027-04-19",
+            )
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalContext provides chinese,
+                LocalConfiguration provides chinese.resources.configuration,
+            ) {
+                runFormTheme { marathonworkoutCard(workout) }
+            }
+        }
+        compose.onNodeWithText("Race-pace session").assertExists()
+        compose.onNodeWithText(chinese.getString(R.string.race_calendar_quality)).assertDoesNotExist()
     }
 
     private fun selectDate(

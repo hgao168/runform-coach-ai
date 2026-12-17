@@ -870,7 +870,7 @@ internal fun marathonworkoutCard(workout: PlannedWorkout) {
             val title =
                 when {
                     isRace && workout.distanceKm == MarathonCalendar.RACE_DISTANCE_KM -> stringResource(R.string.marathon_race_session)
-                    workout.title == "Race-pace session" -> stringResource(R.string.race_calendar_quality)
+                    workout.category == "Quality" && workout.title == "Race-pace session" -> stringResource(R.string.race_calendar_quality)
                     else -> workout.title
                 }
             Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
