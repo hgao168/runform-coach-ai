@@ -479,4 +479,11 @@
     <string name="marathon_berlin">Berlijn</string>
     <string name="marathon_chicago">Chicago</string>
     <string name="marathon_new_york">New York</string>
+    <string name="race_calendar_name">Wedstrijdnaam</string>
+    <string name="race_calendar_distance">Wedstrijdafstand</string>
+    <string name="race_calendar_half">Halve marathon</string>
+    <string name="race_calendar_invalid_dates">Kies een startdatum vóór en binnen 24 kalenderweken van de wedstrijd.</string>
+    <string name="race_calendar_generate">Wedstrijdschema maken</string>
+    <string name="race_calendar_quality">Wedstrijdtempotraining</string>
+    <string name="race_calendar_weekly_km">Huidige weekafstand (km)</string>
 </resources>

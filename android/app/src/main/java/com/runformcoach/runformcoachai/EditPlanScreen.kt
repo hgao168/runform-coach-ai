@@ -200,20 +200,24 @@ class EditPlanViewModel
                     ?.sortedBy { it.week }
                     ?.getOrNull(selectedWeekIndex)
 
+        private val currentRaceWeek: RacePlanWeek?
+            get() = parsedPlan?.racePlan?.weeks?.sortedBy { it.week }?.getOrNull(selectedWeekIndex)
+        private val currentWeekStart: String?
+            get() = currentMarathonWeek?.startDate ?: currentRaceWeek?.startDate
+
         private val nextScheduledDay: LocalDate?
             get() {
-                val week = currentMarathonWeek ?: return null
-                val start = week.startDate?.let(LocalDate::parse) ?: return null
-                val end = week.endDate?.let(LocalDate::parse) ?: return null
-                val race = parsedPlan?.marathonPlan?.raceDate
-                val existingDates = week.workouts.mapNotNull { it.scheduledDate }.toSet()
+                val start = currentWeekStart?.let(LocalDate::parse) ?: return null
+                val end = (currentMarathonWeek?.endDate ?: currentRaceWeek?.endDate)?.let(LocalDate::parse) ?: return null
+                val race = parsedPlan?.marathonPlan?.raceDate ?: parsedPlan?.racePlan?.raceDate
+                val existingDates = currentWorkouts.mapNotNull { it.scheduledDate }.toSet()
                 return generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.firstOrNull {
                     it.toString() != race && it.toString() !in existingDates
                 }
             }
 
         val canAddWorkout: Boolean
-            get() = currentMarathonWeek?.startDate == null || nextScheduledDay != null
+            get() = currentWeekStart == null || nextScheduledDay != null
 
         val isWeekBased: Boolean
             get() = parsedPlan?.marathonPlan != null || parsedPlan?.racePlan != null
@@ -339,7 +343,7 @@ class EditPlanViewModel
                                 } else {
                                     workouts.add(workout)
                                 }
-                                sorted[selectedWeekIndex] = oldWeek.copy(workouts = workouts)
+                                sorted[selectedWeekIndex] = oldWeek.withScheduledWorkouts(workouts)
                             }
                             plan.copy(racePlan = plan.racePlan.copy(weeks = sorted))
                         }
@@ -406,7 +410,7 @@ class EditPlanViewModel
                                 if (workoutIndex < workouts.size) {
                                     workouts.removeAt(workoutIndex)
                                 }
-                                sorted[selectedWeekIndex] = oldWeek.copy(workouts = workouts)
+                                sorted[selectedWeekIndex] = oldWeek.withScheduledWorkouts(workouts)
                             }
                             plan.copy(racePlan = plan.racePlan.copy(weeks = sorted))
                         }
@@ -519,7 +523,13 @@ fun editplanScreen(
             return@Column
         }
 
-        marathonDateRange(plan.marathonPlan?.startDate, plan.marathonPlan?.raceDate)?.let {
+        plan.racePlan?.raceName?.let {
+            Text(it, color = Color.White, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        }
+        marathonDateRange(
+            plan.marathonPlan?.startDate ?: plan.racePlan?.startDate,
+            plan.marathonPlan?.raceDate ?: plan.racePlan?.raceDate,
+        )?.let {
             Text(it, color = AppColors.Mint, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
 
@@ -743,7 +753,7 @@ private fun editableworkoutCard(
 
         // Info
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val title = if (isRace) stringResource(R.string.marathon_race_session) else workout.title
+            val title = if (isRace && workout.distanceKm == MarathonCalendar.RACE_DISTANCE_KM) stringResource(R.string.marathon_race_session) else workout.title
             Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             workout.scheduledDate?.let { Text(marathonDateText(it), color = AppColors.Mint, fontSize = 12.sp) }
             if (!isRace) {

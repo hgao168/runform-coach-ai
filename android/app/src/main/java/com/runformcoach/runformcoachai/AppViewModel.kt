@@ -470,8 +470,12 @@ class AppViewModel
             selectedDays: List<String>,
             injuryFlag: Boolean,
             language: String = "en",
+            race: RacePlanDates? = null,
         ) {
-            if (!isAuthenticated) return
+            val account = currentAccountId ?: return
+            val raceWeeks = race?.weeks
+            if (race != null && (raceWeeks == null || race.name.isBlank() || RaceCalendar.distance(target) == null)) return
+            if (planState == PlanState.Loading) return
             planState = PlanState.Loading
             val lastAnalysis = (analysisState as? AnalysisState.Success)?.result
             val formIssues =
@@ -484,10 +488,6 @@ class AppViewModel
                     )
                 } ?: emptyList()
 
-            // Determine marathon/race block flags from planType
-            val includeMarathon = planType == "marathon"
-            val includeRace = planType == "race"
-
             val request =
                 TrainingPlanRequest(
                     currentWeeklyKm = weeklyKm,
@@ -499,17 +499,17 @@ class AppViewModel
                     recentAnalysisSummary = lastAnalysis?.summary,
                     recentAnalysisConfidence = lastAnalysis?.confidence,
                     language = language,
-                    marathonMajor = if (includeMarathon) marathonMajor else null,
-                    marathonPlanWeeks = if (includeMarathon) marathonPlanWeeks else null,
-                    includeMarathonBlock = includeMarathon,
-                    includeRaceBlock = includeRace,
+                    includeMarathonBlock = false,
+                    includeRaceBlock = race != null,
                     trainingLevel = trainingLevel,
-                    planDurationWeeks = planDurationWeeks,
+                    planDurationWeeks = raceWeeks ?: planDurationWeeks,
                 )
             accountScope.launch {
                 try {
-                    val plan = api.generatePlan(request)
-                    if (!isActive) return@launch
+                    val template = api.generatePlan(request)
+                    if (!isActive || currentAccountId != account) return@launch
+                    val plan = if (race == null) template else RaceCalendar.schedule(template, race)
+                    planType = if (race == null) "weekly" else "race"
                     planState = PlanState.Success(plan)
                     persistActivePlan(plan, target, weeklyKm)
                 } catch (e: Exception) {

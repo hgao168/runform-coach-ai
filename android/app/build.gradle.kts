@@ -40,8 +40,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 14
-        versionName = "1.7.7"
+        versionCode = 15
+        versionName = "1.7.8"
 
         // Use Google’s sample app ID until production AdMob is configured.
         manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"

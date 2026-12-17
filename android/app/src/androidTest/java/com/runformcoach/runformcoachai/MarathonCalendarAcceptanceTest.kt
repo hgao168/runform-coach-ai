@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.UiController
 import androidx.test.espresso.ViewAction
@@ -61,6 +63,57 @@ class MarathonCalendarAcceptanceTest {
         compose.runOnIdle {
             assertEquals(LocalDate.of(2027, 3, 10), vm.startDay)
             assertEquals(LocalDate.of(2027, 5, 23), vm.raceDay)
+        }
+    }
+
+    @Test
+    fun datedRaceMenuSubmitsNameDistanceAndExplicitDates() {
+        var request: Triple<String, Double, RacePlanDates>? = null
+        compose.setContent {
+            runFormTheme {
+                racePlanContent(
+                    account = "test-runner",
+                    days = setOf("Wed", "Sun"),
+                    initialWeeklyKm = "",
+                    plan = null,
+                    loading = false,
+                    error = null,
+                    onDaysChange = {},
+                    onGenerate = { target, km, dates -> request = Triple(target, km, dates) },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("race_setup_list")
+        list.performScrollToNode(hasTestTag("race_name"))
+        compose.onNodeWithTag("race_name").performTextInput("Spring Road Race")
+        list.performScrollToNode(hasTestTag("race_distance_2"))
+        compose.onNodeWithTag("race_distance_2").performClick()
+        list.performScrollToNode(hasTestTag("race_generate"))
+        compose.onNodeWithTag("race_generate").assertIsNotEnabled()
+
+        list.performScrollToNode(hasTestTag("race_start_date"))
+        compose.onNodeWithTag("race_start_date").performClick()
+        selectDate(2027, 3, 10)
+        list.performScrollToNode(hasTestTag("race_date"))
+        compose.onNodeWithTag("race_date").performClick()
+        selectDate(2027, 4, 19)
+        list.performScrollToNode(hasTestTag("race_generate"))
+        compose.onNodeWithTag("race_generate").assertIsNotEnabled()
+        list.performScrollToNode(hasTestTag("race_weekly_km"))
+        compose.onNodeWithTag("race_weekly_km").performTextInput("0")
+        list.performScrollToNode(hasTestTag("race_generate"))
+        compose.onNodeWithTag("race_generate").assertIsNotEnabled()
+        list.performScrollToNode(hasTestTag("race_weekly_km"))
+        compose.onNodeWithTag("race_weekly_km").performTextClearance()
+        compose.onNodeWithTag("race_weekly_km").performTextInput("30")
+        list.performScrollToNode(hasTestTag("race_generate"))
+        compose.onNodeWithTag("race_generate").performClick()
+        compose.runOnIdle {
+            assertEquals(
+                Triple("Half Marathon", 30.0, RacePlanDates("Spring Road Race", LocalDate.of(2027, 3, 10), LocalDate.of(2027, 4, 19))),
+                request,
+            )
         }
     }
 
