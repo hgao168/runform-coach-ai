@@ -201,7 +201,12 @@ class EditPlanViewModel
                     ?.getOrNull(selectedWeekIndex)
 
         private val currentRaceWeek: RacePlanWeek?
-            get() = parsedPlan?.racePlan?.weeks?.sortedBy { it.week }?.getOrNull(selectedWeekIndex)
+            get() =
+                parsedPlan
+                    ?.racePlan
+                    ?.weeks
+                    ?.sortedBy { it.week }
+                    ?.getOrNull(selectedWeekIndex)
         private val currentWeekStart: String?
             get() = currentMarathonWeek?.startDate ?: currentRaceWeek?.startDate
 
@@ -753,7 +758,14 @@ private fun editableworkoutCard(
 
         // Info
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val title = if (isRace && workout.distanceKm == MarathonCalendar.RACE_DISTANCE_KM) stringResource(R.string.marathon_race_session) else workout.title
+            val title =
+                if (isRace &&
+                    workout.distanceKm == MarathonCalendar.RACE_DISTANCE_KM
+                ) {
+                    stringResource(R.string.marathon_race_session)
+                } else {
+                    workout.title
+                }
             Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             workout.scheduledDate?.let { Text(marathonDateText(it), color = AppColors.Mint, fontSize = 12.sp) }
             if (!isRace) {

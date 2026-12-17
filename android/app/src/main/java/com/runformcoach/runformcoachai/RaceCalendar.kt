@@ -6,7 +6,11 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
 
-data class RacePlanDates(val name: String, val start: LocalDate, val race: LocalDate) {
+data class RacePlanDates(
+    val name: String,
+    val start: LocalDate,
+    val race: LocalDate,
+) {
     val weeks: Int?
         get() = RaceCalendar.planWeeks(start, race)
 }
@@ -22,7 +26,10 @@ object RaceCalendar {
             else -> null
         }
 
-    fun planWeeks(start: LocalDate, race: LocalDate): Int? {
+    fun planWeeks(
+        start: LocalDate,
+        race: LocalDate,
+    ): Int? {
         if (start >= race) return null
         val count = calendarWeeks(start, race)
         return if (count <= 24) maxOf(4, count) else null
@@ -30,10 +37,15 @@ object RaceCalendar {
 
     private fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
-    private fun calendarWeeks(start: LocalDate, race: LocalDate): Int =
-        ChronoUnit.WEEKS.between(start.monday(), race.monday()).toInt() + 1
+    private fun calendarWeeks(
+        start: LocalDate,
+        race: LocalDate,
+    ): Int = ChronoUnit.WEEKS.between(start.monday(), race.monday()).toInt() + 1
 
-    fun schedule(template: TrainingPlanResponse, dates: RacePlanDates): TrainingPlanResponse {
+    fun schedule(
+        template: TrainingPlanResponse,
+        dates: RacePlanDates,
+    ): TrainingPlanResponse {
         val name = dates.name.trim()
         require(dates.weeks != null && name.isNotEmpty())
         val block = requireNotNull(template.racePlan)
@@ -50,43 +62,54 @@ object RaceCalendar {
                 val first = maxOf(monday, dates.start)
                 val last = minOf(monday.plusDays(6), dates.race)
                 val isRaceWeek = last == dates.race
-                val workouts = week.workouts.mapNotNull { workout ->
-                    scheduleWorkout(workout, week.keyWorkout, monday, first, last, dates.race)
-                }
+                val workouts =
+                    week.workouts.mapNotNull { workout ->
+                        scheduleWorkout(workout, week.keyWorkout, monday, first, last, dates.race)
+                    }
                 val scheduledWorkouts =
                     if (isRaceWeek) {
-                        workouts + PlannedWorkout(
-                            day = MarathonCalendar.weekdays[dates.race.dayOfWeek.value - 1],
-                            title = name,
-                            category = "Race",
-                            intensity = "race",
-                            details = "",
-                            purpose = "",
-                            distanceKm = distance,
-                            durationMinutes = null,
-                            coachingFocus = null,
-                            scheduledDate = dates.race.toString(),
-                        )
+                        workouts +
+                            PlannedWorkout(
+                                day = MarathonCalendar.weekdays[dates.race.dayOfWeek.value - 1],
+                                title = name,
+                                category = "Race",
+                                intensity = "race",
+                                details = "",
+                                purpose = "",
+                                distanceKm = distance,
+                                durationMinutes = null,
+                                coachingFocus = null,
+                                scheduledDate = dates.race.toString(),
+                            )
                     } else {
                         workouts
                     }
-                week.copy(
-                    week = index + 1,
-                    phase = if (isRaceWeek) "Taper" else week.phase,
-                    keyWorkout = if (ChronoUnit.DAYS.between(last, dates.race) <= 5) "" else week.keyWorkout,
-                    startDate = first.toString(),
-                    endDate = last.toString(),
-                ).withScheduledWorkouts(scheduledWorkouts)
+                week
+                    .copy(
+                        week = index + 1,
+                        phase = if (isRaceWeek) "Taper" else week.phase,
+                        keyWorkout = if (ChronoUnit.DAYS.between(last, dates.race) <= 5) "" else week.keyWorkout,
+                        startDate = first.toString(),
+                        endDate = last.toString(),
+                    ).withScheduledWorkouts(scheduledWorkouts)
             }
         return template.copy(
-            notes = if (count != block.totalWeeks) template.notes.filterNot { it.startsWith("${block.totalWeeks}-week ") } else template.notes,
-            racePlan = block.copy(
-                totalWeeks = count,
-                weeks = weeks,
-                raceName = name,
-                startDate = dates.start.toString(),
-                raceDate = dates.race.toString(),
-            ),
+            notes =
+                if (count !=
+                    block.totalWeeks
+                ) {
+                    template.notes.filterNot { it.startsWith("${block.totalWeeks}-week ") }
+                } else {
+                    template.notes
+                },
+            racePlan =
+                block.copy(
+                    totalWeeks = count,
+                    weeks = weeks,
+                    raceName = name,
+                    startDate = dates.start.toString(),
+                    raceDate = dates.race.toString(),
+                ),
         )
     }
 
@@ -112,7 +135,14 @@ object RaceCalendar {
         return original.copy(
             title = if (quality) "Race-pace session" else original.title,
             category = if (inherited) (if (long) "Long" else "Quality") else original.category,
-            details = if (quality) keyWorkout.orEmpty() else if (inherited) "" else original.details,
+            details =
+                if (quality) {
+                    keyWorkout.orEmpty()
+                } else if (inherited) {
+                    ""
+                } else {
+                    original.details
+                },
             purpose = if (inherited) "" else original.purpose,
             coachingFocus = null,
             distanceKm = if (remaining <= 5 && km != null) minOf(km, 5.0) else km,

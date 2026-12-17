@@ -867,11 +867,12 @@ internal fun marathonworkoutCard(workout: PlannedWorkout) {
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val isRace = workout.category == "Race" && workout.scheduledDate != null
-            val title = when {
-                isRace && workout.distanceKm == MarathonCalendar.RACE_DISTANCE_KM -> stringResource(R.string.marathon_race_session)
-                workout.title == "Race-pace session" -> stringResource(R.string.race_calendar_quality)
-                else -> workout.title
-            }
+            val title =
+                when {
+                    isRace && workout.distanceKm == MarathonCalendar.RACE_DISTANCE_KM -> stringResource(R.string.marathon_race_session)
+                    workout.title == "Race-pace session" -> stringResource(R.string.race_calendar_quality)
+                    else -> workout.title
+                }
             Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             workout.scheduledDate?.let { Text(marathonDateText(it), color = AppColors.Mint, fontSize = 12.sp) }
             if (!isRace) {

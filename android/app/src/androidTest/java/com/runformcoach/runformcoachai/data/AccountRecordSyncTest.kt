@@ -246,10 +246,14 @@ class AccountRecordSyncTest {
             val user = "race-test-account"
             val token = "test-token"
             val dates = RacePlanDates("City 10K", LocalDate.of(2027, 3, 10), LocalDate.of(2027, 4, 19))
-            val template = TrainingPlanResponse(
-                summary = "10K", plannedWeeklyKm = 30.0, runningDays = 3, workouts = emptyList(),
-                racePlan = RacePlan("10K", "Intermediate", 1, listOf(RacePlanWeek(1, "Taper", 12.0, 0.0))),
-            )
+            val template =
+                TrainingPlanResponse(
+                    summary = "10K",
+                    plannedWeeklyKm = 30.0,
+                    runningDays = 3,
+                    workouts = emptyList(),
+                    racePlan = RacePlan("10K", "Intermediate", 1, listOf(RacePlanWeek(1, "Taper", 12.0, 0.0))),
+                )
             val plan = RaceCalendar.schedule(template, dates)
             val first = Room.inMemoryDatabaseBuilder(context, RunFormDatabase::class.java).build()
             val second = Room.inMemoryDatabaseBuilder(context, RunFormDatabase::class.java).build()
